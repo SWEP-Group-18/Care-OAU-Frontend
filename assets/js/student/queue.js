@@ -156,6 +156,8 @@ async function loadQueueTracker() {
     };
 
     const patientsAhead = activeTicket.patientsAhead;
+    const estimatedWaitMinutes = activeTicket.estimatedWaitMinutes;
+
     const queueNumber = activeTicket.queueNumber ? `Q-${String(activeTicket.queueNumber).padStart(3, '0')}` : '—';
     const steps = [
       'Checked in',
@@ -215,7 +217,7 @@ async function loadQueueTracker() {
             </svg>
             <div>
               <strong>${patientsAhead ?? '—'}</strong>
-              <span>People ahead</span>
+              <span class="queue-info-label">People ahead</span>
             </div>
           </div>
 
@@ -225,8 +227,10 @@ async function loadQueueTracker() {
               <polyline points="12 6 12 12 16 14"/>
             </svg>
             <div>
-              <strong>Unavailable</strong>
-              <span>Estimated wait</span>
+              <strong>${estimatedWaitMinutes != null
+                ? `${estimatedWaitMinutes} mins`
+                : '—'}</strong>
+              <span class="queue-info-label">Estimated wait</span>
             </div>
           </div>
 
@@ -236,8 +240,8 @@ async function loadQueueTracker() {
               <circle cx="12" cy="10" r="2.5"/>
             </svg>
             <div>
-              <strong>Consulting Room</strong>
-              <span>${activeTicket.consultingRoom || 'Not assigned'}</span>
+              <strong>${activeTicket.assignedClinic?.consultingRoom || 'Not assigned'}</strong>
+              <span class="queue-info-label">Consulting Room</span>
             </div>
           </div>
 
@@ -247,8 +251,8 @@ async function loadQueueTracker() {
               <path d="M5 21v-2a7 7 0 0 1 14 0v2"/>
             </svg>
             <div>
-              <strong>Not available</strong>
-              <span>Assigned doctor</span>
+              <strong>${activeTicket.doctor?.name || 'Not assigned'}</strong>
+              <span class="queue-info-label">Doctor</span>
             </div>
           </div>
         </div>

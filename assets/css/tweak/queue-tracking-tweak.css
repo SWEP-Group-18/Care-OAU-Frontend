@@ -423,6 +423,20 @@
   flex-shrink: 0;
 }
 
+/* Queue Info Label */
+.queue-info-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.queue-info-item > div > span.queue-info-label {
+  display: block;
+  font-size: 13px !important;
+  line-height: 1.4;
+  color: #64748b !important;
+}
+
 /* =========================================
    RESPONSIVE QUEUE CONTENT
 ========================================= */

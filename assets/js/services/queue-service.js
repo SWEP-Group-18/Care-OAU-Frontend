@@ -163,6 +163,7 @@ export const QueueService = {
     };
 
     const rawStatus = String(ticket.status || '').toLowerCase();
+    console.log(ticket)
 
     return {
       id: ticket.publicId,
@@ -171,7 +172,11 @@ export const QueueService = {
       ticketNumber: ticket.queueNumber,
       status: statusMap[rawStatus] || ticket.status,
       position: ticket.position ?? null,
-      patientsAhead: ticket.patientsAhead ?? null
+      patientsAhead: ticket.patientsAhead ?? null,
+      doctor: ticket.doctor,
+      assignedClinic: ticket.assignedClinic,
+      consultingRoom: ticket.assignedClinic?.consultingRoom ?? null,
+      estimatedWaitMinutes: ticket.estimatedWaitMinutes ?? null,
     };
   },
 
