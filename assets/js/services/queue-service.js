@@ -163,7 +163,6 @@ export const QueueService = {
     };
 
     const rawStatus = String(ticket.status || '').toLowerCase();
-    console.log(ticket)
 
     return {
       id: ticket.publicId,
