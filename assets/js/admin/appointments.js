@@ -82,10 +82,6 @@ function initControls() {
           await window.adminCheckIn(id);
           break;
 
-        case 'complete':
-          window.adminComplete(id);
-          break;
-
         case 'reschedule': {
           const apt = getAppointmentById(id);
 
@@ -155,7 +151,6 @@ function initControls() {
 
       if (status === 'Pending') window.adminApprove(apt.id);
       if (status === 'Approved') window.adminCheckIn(apt.id);
-      if (status === 'Checked In') window.adminComplete(apt.id);
     });
   }
 
@@ -292,14 +287,7 @@ function renderAppointmentActions(apt, status) {
         Check In
       </button>
     `;
-  } else if (status === 'Checked In') {
-    primaryAction = `
-      <button type="button" class="btn btn-navy btn-sm"
-        data-action="complete" data-id="${id}">
-        Complete
-      </button>
-    `;
-  }
+  } 
 
   let menuActions = '';
 
@@ -921,32 +909,6 @@ window.adminApprove = async (id) => {
   Toast.success('Appointment approved. Patient is now eligible for on-site check-in.');
 
   AdminSidebar.render();
-};
-
-window.adminComplete = async (id) => {
-  Modal.confirm({
-    title: 'Complete Appointment',
-    message: 'Mark this consultation as completed and finalize the clinical encounter?',
-    confirmText: 'Complete Encounter',
-    confirmClass: 'btn-teal',
-    onConfirm: async () => {
-      const res = await AppointmentService.completeAppointment(id);
-
-      if (!res.success) {
-        Toast.error(res.message || 'Unable to complete appointment.');
-        return false;
-      }
-
-      updateAppointmentInState(id, {
-        status: 'Completed',
-        completedAt: new Date().toISOString()
-      });
-
-      Toast.success('Appointment marked as completed.');
-
-      AdminSidebar.render();
-    }
-  });
 };
 
 window.adminReject = (id) => {

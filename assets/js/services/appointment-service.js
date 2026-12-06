@@ -634,44 +634,4 @@ export const AppointmentService = {
     return { success: true, queueNumber: ticketNumber, queueItem: newQueueItem };
   },
 
-  /**
-   * Admin Action: Mark a checked-in appointment as completed.
-   * Calls documented PATCH /admin/appointments/{publicId}/complete.
-   */
-  async completeAppointment(appointmentId) {
-    const cleanId = String(appointmentId || '').trim();
-    if (!cleanId) return { success: false, message: 'Appointment ID is required.' };
-
-    const appointments = await this.getAllAppointments();
-    const targetApt = appointments.find(a => a.id === cleanId || a.publicId === cleanId);
-    if (!targetApt) return { success: false, message: 'Appointment not found.' };
-
-    const isLocalDemo = cleanId.startsWith('apt_00') || cleanId.startsWith('apt_demo_') || cleanId.startsWith('apt_mock_');
-
-    if (!APP_CONFIG.USE_MOCK_DATA && !isLocalDemo) {
-      try {
-        await Api.patch(`/admin/appointments/${cleanId}/complete`);
-      } catch (err) {
-        if (err.status === 404 || err.code === 'APPOINTMENT_NOT_FOUND') {
-          console.warn(`[AppointmentService] Appointment ${cleanId} not found on server; completing locally.`);
-        } else {
-          return { success: false, message: err.message || 'Unable to complete appointment.' };
-        }
-      }
-    }
-
-    const updated = appointments.map(apt => {
-      if (apt.id === cleanId || apt.publicId === cleanId) {
-        return {
-          ...apt,
-          status: APP_CONFIG.APPOINTMENT_STATUS.COMPLETED,
-          completedAt: new Date().toISOString()
-        };
-      }
-      return apt;
-    });
-
-    Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, updated);
-    return { success: true };
-  }
 };
