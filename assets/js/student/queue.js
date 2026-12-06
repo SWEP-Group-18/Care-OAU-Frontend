@@ -13,8 +13,7 @@ import { Storage } from '../core/storage.js';
 import { APP_CONFIG } from '../core/config.js';
 import { Toast } from '../components/toast.js';
 import { SyncManager } from '../core/sync-manager.js';
-
-let queuePoller = null;
+import { socket } from '../core/socket.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   if (!Navigation.requireAuth('student')) return;
@@ -23,26 +22,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadQueueTracker();
 
-  queuePoller = SyncManager.createPoller({
-    name: 'student-queue-tracker',
-    interval: 10000,
-    fetchFn: () => loadQueueTracker(),
-    immediate: false
-  });
-  queuePoller.start();
+  socket.on('queue:created', handleQueueCreated);
 
   const refreshBtn = document.getElementById('btn-refresh-queue');
   if (refreshBtn) {
     refreshBtn.addEventListener('click', () => {
       Toast.info('Refreshing live queue position...');
-      if (queuePoller) {
-        queuePoller.trigger();
-      } else {
-        loadQueueTracker();
-      }
+      loadQueueTracker();
     });
   }
 });
+
+function handleQueueCreated() {
+  loadQueueTracker();
+}
 
 async function loadQueueTracker() {
   const container = document.getElementById('queue-display-container');
@@ -70,9 +63,22 @@ async function loadQueueTracker() {
       container.innerHTML = `
         <section class="queue-empty-state">
           <div class="queue-empty-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m5 12 4 4L19 6"/>
+            <svg
+              width="40"
+              height="40"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path
+                d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"
+                stroke-dasharray="3 2.4"
+              />
+              <path d="M9 12h6" />
             </svg>
           </div>
 
@@ -105,9 +111,9 @@ async function loadQueueTracker() {
     const rawStatus = String(activeTicket.status || '').toLowerCase().trim();
     const status = rawStatus.replace(/[\s-]+/g, '_');
 
-    if (['no show', 'no_show', 'cancelled'].includes(status)) {
+    if (['completed', 'no_show', 'cancelled'].includes(status)) {
       const isCompleted = status === 'completed';
-      const isNoShow = status === 'no show' || status === 'no_show';
+      const isNoShow = status === 'no_show';
 
       container.innerHTML = `
         <section class="queue-empty-state">
