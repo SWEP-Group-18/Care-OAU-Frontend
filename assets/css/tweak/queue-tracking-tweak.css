@@ -1,0 +1,459 @@
+
+/* =========================================
+   CARE-OAU — QUEUE TRACKING PAGE
+   Page-specific UI enhancements
+========================================= */
+
+.queue-tracking-page {
+  background: #EEF1F7;
+  min-height: 100vh;
+}
+
+/* Center only the queue content, not the page header */
+.queue-display,
+.queue-tracking-page > .card {
+  width: 100%;
+  max-width: 640px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Dynamic queue content container */
+.queue-display {
+  width: 100%;
+}
+
+/* =========================================
+   QUEUE STATUS CARD
+========================================= */
+
+.queue-display .queue-status-card {
+  background: #FFFFFF;
+  border: 1px solid #DFE4EE;
+  border-radius: 22px;
+  box-shadow: none;
+  padding: 18px 22px 22px;
+  color: #12203F;
+}
+
+/* =========================================
+   CARD HEADER & LIVE INDICATOR
+========================================= */
+
+.queue-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #DFE4EE;
+}
+
+.queue-card-header h3,
+.queue-progress h3 {
+  margin: 0;
+  color: #12203F;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.queue-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  background: #E2F5ED;
+  color: #0E7A56;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.queue-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #0E7A56;
+}
+
+/* =========================================
+   QUEUE NUMBER
+========================================= */
+
+.queue-number-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 0 22px;
+  border-bottom: 1px solid #DFE4EE;
+}
+
+.queue-number-label {
+  color: #66708A;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.queue-number {
+  margin: 10px 0 12px;
+  color: #12203F;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-status-pill {
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: #E2F5ED;
+  color: #0E7A56;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* =========================================
+   QUEUE INFORMATION GRID
+========================================= */
+
+.queue-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 20px;
+  row-gap: 24px;
+  padding: 20px 0;
+  border-bottom: 1px solid #DFE4EE;
+}
+
+.queue-info-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.queue-info-item > svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  color: #66708A;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.queue-info-item > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 6px;
+}
+
+.queue-info-item strong {
+  color: #12203F;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.queue-info-item span {
+  color: #66708A;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.queue-info-item:nth-child(n + 3) > div {
+  gap: 2px;
+}
+
+.queue-info-item:nth-child(n + 3) strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.queue-info-item:nth-child(n + 3) span {
+  font-size: 14px;
+}
+
+/* =========================================
+   QUEUE PROGRESS
+========================================= */
+
+.queue-progress {
+  padding-top: 20px;
+}
+
+.queue-progress h3 {
+  margin-bottom: 14px;
+}
+
+.queue-progress-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.queue-progress-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.queue-step-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #EEF1F7;
+  color: #66708A;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.queue-step-label {
+  flex: 1;
+  color: #66708A;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.queue-progress-step.is-completed .queue-step-number,
+.queue-progress-step.is-current .queue-step-number {
+  background: #E2F5ED;
+  color: #0E7A56;
+}
+
+.queue-progress-step.is-completed .queue-step-label {
+  color: #12203F;
+}
+
+.queue-progress-step.is-current .queue-step-label {
+  color: #12203F;
+  font-weight: 500;
+}
+
+
+.queue-current-pill {
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: #E2F5ED;
+  color: #0E7A56;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* =========================================
+   QUEUE FOOTNOTE
+========================================= */
+
+.queue-footnote {
+  margin: 18px 0 0;
+  color: #66708A;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* =========================================
+   EMPTY & TERMINAL STATES
+========================================= */
+
+.queue-empty-state {
+  padding: 32px 24px;
+  background: #FFFFFF;
+  border: 1px solid #DFE4EE;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.queue-empty-state h3 {
+  margin: 16px 0 8px;
+  color: #12203F;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.queue-empty-state > p {
+  max-width: 520px;
+  margin: 0 auto 20px;
+  color: #66708A;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.queue-empty-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #EEF1F7;
+  color: #66708A;
+}
+
+.queue-checkin-notice {
+  max-width: 560px;
+  margin: 0 auto 24px;
+  padding: 16px;
+  border: 1px solid #DFE4EE;
+  border-radius: 14px;
+  background: #EEF1F7;
+  text-align: left;
+}
+
+.queue-checkin-notice strong {
+  color: #12203F;
+  font-size: 13px;
+}
+
+.queue-checkin-notice p {
+  margin: 6px 0 0;
+  color: #66708A;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.queue-empty-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.queue-terminal-status {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #EEF1F7;
+  color: #66708A;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* =========================================
+   CALLED STATE
+========================================= */
+
+.queue-status-card.is-called .queue-status-pill,
+.queue-status-card.is-called .queue-step-number,
+.queue-status-card.is-called .queue-current-pill {
+  background: #FDF3DF;
+  color: #A86F00;
+}
+
+.queue-status-card.is-called .queue-progress-step.is-completed .queue-step-number {
+  background: #E2F5ED;
+  color: #0E7A56;
+}
+
+/* =========================================
+   QUEUE PROTOCOL SECTION
+========================================= */
+
+.queue-tracking-page > .card {
+  background: #FFFFFF !important;
+  border: 1px solid #DFE4EE;
+  border-radius: 18px;
+  box-shadow: none;
+  margin-top: 24px !important;
+}
+
+.queue-tracking-page > .card .h4 {
+  color: #12203F;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.queue-tracking-page > .card .grid {
+  gap: 20px;
+}
+
+.queue-tracking-page > .card strong {
+  color: #12203F;
+  font-weight: 600;
+}
+
+.queue-tracking-page > .card p {
+  color: #66708A;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* Match estimated wait text with the other information labels */
+.queue-info-item:nth-child(2) strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.queue-progress h3 {
+  font-size: 16px;
+  /* font-weight: 700; */
+}
+
+/* =========================================
+   QUEUE PROGRESS CHECKMARKS
+========================================= */
+
+.queue-step-done {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: #0E7A56;
+  color: #FFFFFF;
+  line-height: 0;
+}
+
+.queue-step-done svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* =========================================
+   RESPONSIVE QUEUE CONTENT
+========================================= */
+
+@media (max-width: 640px) {
+  .queue-display .queue-status-card {
+    padding: 18px 16px 20px;
+  }
+
+  .queue-number {
+    font-size: 40px;
+  }
+
+  .queue-info-grid {
+    column-gap: 12px;
+    row-gap: 22px;
+  }
+
+  .queue-info-item {
+    gap: 8px;
+  }
+
+  .queue-info-item strong {
+    font-size: 20px;
+  }
+
+  .queue-empty-state {
+    padding: 28px 16px;
+  }
+
+  .queue-tracking-page > .card .grid {
+    grid-template-columns: 1fr;
+  }
+}

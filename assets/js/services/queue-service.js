@@ -141,43 +141,38 @@ export const QueueService = {
     return queue;
   },
 
+  
   /**
    * Find student's active queue ticket (if checked in)
    */
-  async getStudentActiveTicket(matricNo = 'CSC/2021/045') {
-    if (!APP_CONFIG.USE_MOCK_DATA) {
-      try {
-        const res = await Api.get('/queue/me');
-        if (res?.data?.ticket) {
-          const t = res.data.ticket;
-          return {
-            id: t.publicId,
-            publicId: t.publicId,
-            queueNumber: t.ticketNumber,
-            ticketNumber: t.ticketNumber,
-            status: t.status === 'waiting' ? APP_CONFIG.QUEUE_STATUS.WAITING :
-                    t.status === 'called' ? APP_CONFIG.QUEUE_STATUS.CALLED :
-                    t.status === 'in_progress' ? APP_CONFIG.QUEUE_STATUS.IN_PROGRESS : t.status,
-            doctorName: t.doctorName,
-            serviceName: t.serviceName,
-            checkInTime: t.checkInTime,
-            position: res.data.position,
-            estimatedWaitMinutes: res.data.estimatedWaitMinutes
-          };
-        }
-      } catch (err) {
-        // Fallback
-      }
-    }
+  async getStudentActiveTicket() {
+    if (APP_CONFIG.USE_MOCK_DATA) return null;
 
-    const queue = await this.getQueue();
-    // Return most recent waiting or called or in-progress ticket
-    return queue.find(q => 
-      q.matricNo === matricNo && 
-      (q.status === APP_CONFIG.QUEUE_STATUS.WAITING || 
-       q.status === APP_CONFIG.QUEUE_STATUS.CALLED || 
-       q.status === APP_CONFIG.QUEUE_STATUS.IN_PROGRESS)
-    ) || null;
+    const res = await Api.get('/queue/me');
+    const ticket = res?.data?.queue;
+
+    if (!ticket) return null;
+
+    const statusMap = {
+      waiting: APP_CONFIG.QUEUE_STATUS.WAITING,
+      called: APP_CONFIG.QUEUE_STATUS.CALLED,
+      in_progress: APP_CONFIG.QUEUE_STATUS.IN_PROGRESS,
+      completed: APP_CONFIG.QUEUE_STATUS.COMPLETED,
+      no_show: APP_CONFIG.QUEUE_STATUS.NO_SHOW,
+      cancelled: 'Cancelled'
+    };
+
+    const rawStatus = String(ticket.status || '').toLowerCase();
+
+    return {
+      id: ticket.publicId,
+      publicId: ticket.publicId,
+      queueNumber: ticket.queueNumber,
+      ticketNumber: ticket.queueNumber,
+      status: statusMap[rawStatus] || ticket.status,
+      position: ticket.position ?? null,
+      patientsAhead: ticket.patientsAhead ?? null
+    };
   },
 
   /**

@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="../assets/css/student.css">
   <link rel="stylesheet" href="../assets/css/responsive.css">
   <link rel="stylesheet" href="../assets/css/finishing.css">
+  <link rel="stylesheet" href="../assets/css/tweak/queue-tracking-tweak.css">
 </head>
 <body class="app-layout">
 
@@ -26,8 +27,7 @@
   <div class="main-wrapper">
     <header class="top-header"></header>
 
-    <main class="content-container">
-      
+    <main class="content-container queue-tracking-page">      
       <!-- PAGE HEADER -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-6); flex-wrap: wrap; gap: var(--space-4);">
         <div>
@@ -45,7 +45,7 @@
       </div>
 
       <!-- QUEUE CONTAINER (DYNAMICALLY POPULATED) -->
-      <div id="queue-display-container">
+      <div id="queue-display-container" class="queue-display">
         <!-- Rendered dynamically by queue.js -->
       </div>
 
