@@ -15,12 +15,12 @@ import { Toast } from '../components/toast.js';
 import { SyncManager } from '../core/sync-manager.js';
 import { socket } from '../core/socket.js';
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   if (!Navigation.requireAuth('student')) return;
   Header.render('Real-time Queue Tracking');
   StudentSidebar.render();
 
-  loadQueueTracker();
+  await loadQueueTracker();
 
   socket.on('queue:created', handleQueueCreated);
   socket.on('queue:updated', handleQueueUpdated);
@@ -33,7 +33,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
-
 
 function handleQueueCreated(data) {
     const queue = data?.queue;
@@ -58,10 +57,24 @@ function handleQueueUpdated(data) {
 
     if (!queue) return;
 
+    const container = document.getElementById('queue-display-container');
+    if (!container) return;
+
+    // only process updates for the ticket currently displayed
+    const currentTicketId = container.dataset.queueTicketId;
+
+    if (queue.publicId !== currentTicketId) return;
+
     const status = String(queue.status || '')
         .toLowerCase()
         .trim()
         .replace(/[\s-]+/g, '_');
+
+    // refresh position and estimated time without showing a status toast
+    if (status === 'waiting' && container.dataset.queueStatus === 'waiting') {
+        loadQueueTracker();
+        return;
+    }
 
     switch (status) {
         case 'waiting':
@@ -93,6 +106,34 @@ function handleQueueUpdated(data) {
     }
 
     loadQueueTracker();
+}
+
+function formatEstimatedWait(minutes, status) {
+    // No remaining wait once the student is called or beyond.
+    if (['called', 'in_progress', 'completed'].includes(status)) {
+        return '0 mins';
+    }
+
+    if (status === 'no_show' || status === 'cancelled') {
+        return '0 mins';
+    }
+
+    if (minutes == null) return '0 mins';
+
+    const totalMinutes = Math.max(0, Number(minutes));
+
+    if (!Number.isFinite(totalMinutes) || totalMinutes === 0) {
+        return '0 mins';
+    }
+
+    if (totalMinutes < 60) return `${totalMinutes} mins`;
+
+    const hours = Math.floor(totalMinutes / 60);
+    const remainingMinutes = totalMinutes % 60;
+
+    return `${hours} hr${hours > 1 ? 's' : ''}${
+        remainingMinutes ? ` ${remainingMinutes} mins` : ''
+    }`;
 }
 
 async function loadQueueTracker() {
@@ -327,9 +368,7 @@ async function loadQueueTracker() {
               <polyline points="12 6 12 12 16 14"/>
             </svg>
             <div>
-              <strong>${estimatedWaitMinutes != null
-                ? `${estimatedWaitMinutes} mins`
-                : '—'}</strong>
+              <strong>${formatEstimatedWait(estimatedWaitMinutes, status)}</strong>
               <span class="queue-info-label">Estimated wait</span>
             </div>
           </div>
