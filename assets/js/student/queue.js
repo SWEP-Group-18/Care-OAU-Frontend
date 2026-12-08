@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadQueueTracker();
 
   socket.on('queue:created', handleQueueCreated);
+  socket.on('queue:updated', handleQueueUpdated);
 
   const refreshBtn = document.getElementById('btn-refresh-queue');
   if (refreshBtn) {
@@ -33,8 +34,65 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-function handleQueueCreated() {
-  loadQueueTracker();
+
+function handleQueueCreated(data) {
+    const queue = data?.queue;
+
+    if (!queue) return;
+
+    const queueNumber = queue.queueNumber
+        ? `Q-${String(queue.queueNumber).padStart(3, '0')}`
+        : null;
+
+    Toast.success(
+        queueNumber
+            ? `Your queue ticket ${queueNumber} has been created. Please wait for your turn.`
+            : 'Your queue ticket has been created. Please wait for your turn.'
+    );
+
+    loadQueueTracker();
+}
+
+function handleQueueUpdated(data) {
+    const queue = data?.queue;
+
+    if (!queue) return;
+
+    const status = String(queue.status || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[\s-]+/g, '_');
+
+    switch (status) {
+        case 'waiting':
+            Toast.info('Your queue status is now Waiting.');
+            break;
+
+        case 'called':
+            Toast.info('Your number has been called! Please proceed to your consulting room.');
+            break;
+
+        case 'in_progress':
+            Toast.info('Your consultation has started.');
+            break;
+
+        case 'completed':
+            Toast.success('Your consultation has been completed. Thank you for visiting the Health Centre!');
+            break;
+
+        case 'no_show':
+            Toast.warning('Your ticket has been marked as No Show. Please speak with reception for assistance.');
+            break;
+
+        case 'cancelled':
+            Toast.info('Your queue ticket has been cancelled.');
+            break;
+
+        default:
+            return;
+    }
+
+    loadQueueTracker();
 }
 
 async function loadQueueTracker() {
@@ -57,6 +115,10 @@ async function loadQueueTracker() {
     const activeTicket = await QueueService.getStudentActiveTicket();
 
     if (!activeTicket) {
+      container.dataset.queueTicketId = '';
+      container.dataset.queueStatus = '';
+      container.dataset.queueCurrentStep = '';
+
       const appointments = await AppointmentService.getStudentAppointments(user.id);
       const approvedApt = appointments.find(a => a.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED);
 
@@ -112,6 +174,10 @@ async function loadQueueTracker() {
     const status = rawStatus.replace(/[\s-]+/g, '_');
 
     if (status === 'cancelled') {
+      container.dataset.queueTicketId = '';
+      container.dataset.queueStatus = '';
+      container.dataset.queueCurrentStep = '';
+
       container.innerHTML = `
         <section class="queue-empty-state">
           <span class="queue-terminal-status">Cancelled</span>
@@ -159,10 +225,29 @@ async function loadQueueTracker() {
       description: 'Your queue status is being updated.'
     };
 
+    // Track the previous ticket and status for animations.
+    const ticketId = String(activeTicket.publicId || activeTicket.queueNumber);
+
+    const previousTicketId = container.dataset.queueTicketId;
+    const previousStatus = container.dataset.queueStatus;
+    const previousCurrentStep = Number(container.dataset.queueCurrentStep);
+
+    const isFirstRender = !previousTicketId || previousTicketId !== ticketId;
+
+    const isStatusChanged = !isFirstRender && previousStatus !== status;
+
+    // Only the previously active step should receive a new checkmark.
+    const newlyCompletedStep = isStatusChanged &&
+      previousCurrentStep < currentStatus.currentStep
+        ? previousCurrentStep
+        : null;
+
     const patientsAhead = activeTicket.patientsAhead;
     const estimatedWaitMinutes = activeTicket.estimatedWaitMinutes;
 
-    const queueNumber = activeTicket.queueNumber ? `Q-${String(activeTicket.queueNumber).padStart(3, '0')}` : '—';
+    const queueNumber = activeTicket.queueNumber
+      ? `Q-${String(activeTicket.queueNumber).padStart(3, '0')}`
+      : '—';
 
     const steps = status === 'no_show'
       ? [
@@ -184,26 +269,29 @@ async function loadQueueTracker() {
       const isCompleted = stepNumber < currentStatus.currentStep;
       const isCurrent = stepNumber === currentStatus.currentStep;
 
+      const isNew = isCompleted && stepNumber === newlyCompletedStep;
+      const isNewCurrent = isCurrent && isStatusChanged;
+
       return `
-        <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''} ${isCurrent && status === 'no_show' ? 'is-no-show' : ''}">
+        <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''} ${isNewCurrent ? 'is-new-current' : ''} ${isCurrent && status === 'no_show' ? 'is-no-show' : ''}">
           <span class="queue-step-number">${stepNumber}</span>
           <span class="queue-step-label">${step}</span>
             ${isCompleted
-              ? `<span class="queue-step-done" aria-label="Done">
+              ? `<span class="queue-step-done ${isNew ? 'is-new' : ''}" aria-label="Done">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
                     <path d="m5 12 4 4L19 6"/>
                   </svg>
                 </span>`
             : isCurrent
-              ? `<span class="queue-current-pill ${status === 'no_show' ? 'queue-current-pill-no-show' : ''}">${status === 'no_show' ? 'No Show' : 'Current'}</span>`
+              ? `<span class="queue-current-pill ${status === 'no_show' ? 'queue-current-pill-no-show' : ''} ${isStatusChanged ? 'is-status-changed' : ''}">${status === 'no_show' ? 'No Show' : 'Current'}</span>`
               : ''}
         </div>
       `;
     }).join('');
 
     container.innerHTML = `
-      <section class="queue-status-card" aria-live="polite">
+      <section class="queue-status-card ${isFirstRender ? 'is-first-render' : ''}" aria-live="polite">
 
         <div class="queue-card-header">
           <h3>Your queue status</h3>
@@ -216,7 +304,7 @@ async function loadQueueTracker() {
         <div class="queue-number-block">
           <span class="queue-number-label">YOUR QUEUE TICKET</span>
           <strong class="queue-number">${queueNumber}</strong>
-          <span class="queue-status-pill queue-status-${status}">${currentStatus.label}</span>
+          <span class="queue-status-pill queue-status-${status} ${isStatusChanged ? 'is-status-changed' : ''}">${currentStatus.label}</span>
         </div>
 
         <div class="queue-info-grid">
@@ -283,6 +371,11 @@ async function loadQueueTracker() {
 
       </section>
     `;
+
+    // Save the current state for the next refresh or socket update.
+    container.dataset.queueTicketId = ticketId;
+    container.dataset.queueStatus = status;
+    container.dataset.queueCurrentStep = currentStatus.currentStep;
 
   } catch (err) {
     console.error('[QueueTracker] Failed to load queue:', err);

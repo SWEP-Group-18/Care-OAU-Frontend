@@ -536,3 +536,223 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================
+   CARE-OAU — QUEUE TRACKING ANIMATIONS
+   First Load, Progress Steps & Status
+========================================= */
+
+
+/* =========================================
+   1. QUEUE TICKET — FIRST LOAD ONLY
+========================================= */
+
+.queue-status-card.is-first-render {
+  animation: queue-card-enter 0.45s ease-out both;
+}
+
+@keyframes queue-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+/* =========================================
+   2. STATUS BADGE — STATUS CHANGE ONLY
+========================================= */
+
+.queue-status-pill.is-status-changed {
+  animation: queue-status-change 0.35s ease-out both;
+}
+
+@keyframes queue-status-change {
+  0% {
+    transform: scale(0.9);
+  }
+
+  70% {
+    transform: scale(1.06);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+
+/* =========================================
+   3. NEWLY COMPLETED STEP ONLY
+========================================= */
+
+.queue-step-done.is-new {
+  animation: queue-step-complete 0.4s ease-out both;
+}
+
+@keyframes queue-step-complete {
+  0% {
+    transform: scale(0.75);
+  }
+
+  70% {
+    transform: scale(1.12);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+
+/* =========================================
+   4. CHECKMARK DRAW ANIMATION
+========================================= */
+
+.queue-step-done.is-new svg {
+  overflow: visible;
+}
+
+.queue-step-done.is-new svg path {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  animation: queue-check-draw 0.4s ease-out 0.15s forwards;
+}
+
+@keyframes queue-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+
+/* =========================================
+   5. CURRENT STEP — STATUS CHANGE ONLY
+========================================= */
+
+.queue-progress-step.is-new-current .queue-step-number {
+  animation: queue-current-step 0.45s ease-out both;
+}
+
+@keyframes queue-current-step {
+  0% {
+    transform: scale(0.9);
+  }
+
+  65% {
+    transform: scale(1.1);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+
+/* =========================================
+   6. CURRENT STEP LABEL
+========================================= */
+
+.queue-progress-step.is-new-current .queue-step-label {
+  animation: queue-label-enter 0.35s ease-out both;
+}
+
+@keyframes queue-label-enter {
+  from {
+    transform: translateY(3px);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+
+/* =========================================
+   7. CURRENT STEP PILL
+========================================= */
+
+.queue-current-pill.is-status-changed {
+  animation: queue-current-pill-enter 0.35s ease-out both;
+}
+
+@keyframes queue-current-pill-enter {
+  from {
+    transform: scale(0.9);
+  }
+
+  to {
+    transform: scale(1);
+  }
+}
+
+
+/* =========================================
+   8. LIVE QUEUE INDICATOR
+========================================= */
+
+.queue-live-dot {
+  animation: queue-live-pulse 2s ease-in-out infinite;
+}
+
+@keyframes queue-live-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(14, 122, 86, 0.25);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px rgba(14, 122, 86, 0);
+  }
+}
+
+
+/* =========================================
+   9. NO SHOW STEP
+========================================= */
+
+.queue-progress-step.is-new-current.is-no-show .queue-step-number {
+  animation: queue-no-show 0.45s ease-out both;
+}
+
+@keyframes queue-no-show {
+  0% {
+    transform: scale(0.85);
+  }
+
+  70% {
+    transform: scale(1.1);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+
+/* =========================================
+   10. REDUCED MOTION ACCESSIBILITY
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .queue-status-card.is-first-render,
+  .queue-status-pill.is-status-changed,
+  .queue-step-done.is-new,
+  .queue-step-done.is-new svg path,
+  .queue-progress-step.is-new-current .queue-step-number,
+  .queue-progress-step.is-new-current .queue-step-label,
+  .queue-current-pill.is-status-changed,
+  .queue-live-dot,
+  .queue-progress-step.is-new-current.is-no-show .queue-step-number {
+    animation: none !important;
+  }
+
+  .queue-step-done.is-new svg path {
+    stroke-dashoffset: 0;
+  }
+}
