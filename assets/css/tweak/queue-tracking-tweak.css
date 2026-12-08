@@ -284,6 +284,22 @@
   font-weight: 500;
 }
 
+/* No Show — red current progress indicator */
+.queue-current-pill-no-show {
+  background: var(--color-error-bg);
+  color: #B91C1C;
+}
+
+.queue-progress-step.is-no-show .queue-step-number {
+  background: var(--color-error-bg);
+  color: #B91C1C;
+}
+
+.queue-progress-step.is-no-show .queue-step-label {
+  color: #B91C1C;
+  font-weight: 600;
+}
+
 /* =========================================
    QUEUE FOOTNOTE
 ========================================= */
