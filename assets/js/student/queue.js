@@ -111,20 +111,17 @@ async function loadQueueTracker() {
     const rawStatus = String(activeTicket.status || '').toLowerCase().trim();
     const status = rawStatus.replace(/[\s-]+/g, '_');
 
-    if (['completed', 'no_show', 'cancelled'].includes(status)) {
-      const isCompleted = status === 'completed';
+    if (['no_show', 'cancelled'].includes(status)) {
       const isNoShow = status === 'no_show';
 
       container.innerHTML = `
         <section class="queue-empty-state">
-          <span class="queue-terminal-status">${isCompleted ? 'Completed' : isNoShow ? 'No Show' : 'Cancelled'}</span>
-          <h3>${isCompleted ? 'Your visit is complete' : isNoShow ? 'You missed your call' : 'Your queue ticket was cancelled'}</h3>
+          <span class="queue-terminal-status">${isNoShow ? 'No Show' : 'Cancelled'}</span>
+          <h3>${isNoShow ? 'You missed your call' : 'Your queue ticket was cancelled'}</h3>
           <p>
-            ${isCompleted
-              ? 'Thank you for visiting the Health Centre. Your appointment history has been updated.'
-              : isNoShow
-                ? 'Your ticket was marked as a no show. Please speak with reception for assistance.'
-                : 'Your queue ticket was cancelled. Please contact reception if you need assistance.'}
+            ${isNoShow
+              ? 'Your ticket was marked as a no show. Please speak with reception for assistance.'
+              : 'Your queue ticket was cancelled. Please contact reception if you need assistance.'}
           </p>
           <a href="my-appointments.html" class="btn btn-outline-navy">View Appointments</a>
         </section>
@@ -169,14 +166,14 @@ async function loadQueueTracker() {
       'Checked in',
       'Waiting',
       'Called',
-      'In progress',
+      'In Progress',
       'Completed'
     ];
 
     const progressHTML = steps.map((step, index) => {
       const stepNumber = index + 1;
-      const isCompleted = status === 'completed' || stepNumber < currentStatus.currentStep;
-      const isCurrent = status !== 'completed' && stepNumber === currentStatus.currentStep;
+      const isCompleted = stepNumber < currentStatus.currentStep;
+      const isCurrent = stepNumber === currentStatus.currentStep;
 
       return `
         <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''}">
@@ -210,7 +207,7 @@ async function loadQueueTracker() {
         <div class="queue-number-block">
           <span class="queue-number-label">YOUR QUEUE TICKET</span>
           <strong class="queue-number">${queueNumber}</strong>
-          <span class="queue-status-pill">${currentStatus.label}</span>
+          <span class="queue-status-pill queue-status-${status}">${currentStatus.label}</span>
         </div>
 
         <div class="queue-info-grid">
