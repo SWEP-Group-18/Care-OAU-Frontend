@@ -37,3 +37,15 @@ socket.on("connect_error", (error) => {
 socket.on("disconnect", (reason) => {
     console.warn("[Socket] Disconnected:", reason);
 });
+
+socket.io.on("reconnect_attempt", (attempt) => {
+    console.log(`[Socket] Reconnection attempt: ${attempt}`);
+});
+
+socket.io.on("reconnect", (attempt) => {
+    console.log(`[Socket] Reconnected after ${attempt} attempts`);
+});
+
+socket.io.on("reconnect_error", (error) => {
+    console.error("[Socket] Reconnection error:", error.message);
+});
