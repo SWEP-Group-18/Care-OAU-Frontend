@@ -28,6 +28,10 @@ export const socket = window.io(socketOrigin, {
 socket.on("connect", () => {
     console.log("[Socket] Connected:", socket.id);
     console.log("[Socket] Transport:", socket.io.engine.transport.name);
+
+    socket.io.engine.on("close", (reason, details) => {
+        console.warn("[Socket] Engine closed:", reason, details);
+    });
 });
 
 socket.on("connect_error", (error) => {
@@ -48,4 +52,19 @@ socket.io.on("reconnect", (attempt) => {
 
 socket.io.on("reconnect_error", (error) => {
     console.error("[Socket] Reconnection error:", error.message);
+});
+
+socket.on("disconnect", (reason, details) => {
+    console.warn("[Socket] Disconnected:", {
+        reason,
+        details,
+        transport: socket.io.engine?.transport?.name
+    });
+});
+
+socket.io.engine?.on("close", (reason, details) => {
+    console.warn("[Socket] Engine closed:", {
+        reason,
+        details
+    });
 });
