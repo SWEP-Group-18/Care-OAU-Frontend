@@ -175,6 +175,7 @@ async function renderTimeSlots() {
   `;
 
   let slots = [];
+
   try {
     slots = await AppointmentService.getAvailableSlots({
       servicePublicId: srvId,
@@ -196,49 +197,55 @@ async function renderTimeSlots() {
   }
 
   if (!Array.isArray(slots) || slots.length === 0) {
-    if (selectedDoctorObj && !isEarliestDoctor) {
-      const docName = selectedDoctorObj.name || 'this physician';
-      container.innerHTML = `
-        <p class="capacity-guidance" style="grid-column: 1 / -1; padding: var(--space-4); text-align: center;">
-          No available times for ${Utils.escapeHtml(docName)} on this date.
-          Please choose another date or select <strong>Earliest available doctor</strong>.
-        </p>
-      `;
-    } else {
-      container.innerHTML = `
-        <p class="capacity-guidance" style="grid-column: 1 / -1; padding: var(--space-4); text-align: center;">
-          No available times on this date. Choose another date or doctor.
-        </p>
-      `;
-    }
+    container.innerHTML = `
+      <p class="capacity-guidance" style="grid-column: 1 / -1; padding: var(--space-4); text-align: center;">
+        No available times on this date. Choose another date or doctor.
+      </p>
+    `;
 
     selectedTimeStr = '';
     updateSummary();
     return;
   }
 
-  // Automatically select the first available slot that is not fully booked
-  const availableSlotsList = slots.filter(s => !s.full && s.status !== 'fully_booked');
-  if (!availableSlotsList.some(s => s.time === selectedTimeStr)) {
-    selectedTimeStr = availableSlotsList[0] ? availableSlotsList[0].time : (slots[0]?.time || '');
+  // Only genuinely available slots can be selected.
+  const availableSlotsList = slots.filter(
+    slot => !slot.full && slot.status === 'available'
+  );
+
+  // Keep the current selection if it is still available.
+  // Otherwise, select the first available slot or clear the selection.
+  if (!availableSlotsList.some(slot => slot.time === selectedTimeStr)) {
+    selectedTimeStr = availableSlotsList[0]?.time || '';
   }
 
-  container.innerHTML = slots.map((s) => {
-    const isFull = s.full || s.status === 'fully_booked';
-    const isSelected = selectedTimeStr === s.time;
+  container.innerHTML = slots.map(slot => {
+    const isFull = slot.full || slot.status === 'fully_booked';
+    const isAvailable = !isFull && slot.status === 'available';
+    const isSelected = isAvailable && selectedTimeStr === slot.time;
+
     return `
-      <button type="button" class="${isSelected ? 'selected' : ''}" ${isFull ? 'disabled' : ''} data-time="${s.time}">
-        ${s.time}
+      <button
+        type="button"
+        class="${isSelected ? 'selected' : ''}"
+        ${!isAvailable ? 'disabled' : ''}
+        data-time="${Utils.escapeHtml(String(slot.time))}"
+      >
+        ${Utils.escapeHtml(String(slot.time))}
         ${isFull ? '<small>Booked</small>' : ''}
       </button>
     `;
   }).join('');
 
-  container.querySelectorAll('button:not(:disabled)').forEach((btn) => {
+  container.querySelectorAll('button:not(:disabled)').forEach(btn => {
     btn.addEventListener('click', () => {
-      container.querySelectorAll('button').forEach((b) => b.classList.remove('selected'));
+      container.querySelectorAll('button').forEach(button => {
+        button.classList.remove('selected');
+      });
+
       btn.classList.add('selected');
       selectedTimeStr = btn.dataset.time;
+
       updateSummary();
     });
   });
