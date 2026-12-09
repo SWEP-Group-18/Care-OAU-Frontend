@@ -1,3 +1,6 @@
+body{
+    overflow-y:  scroll;
+}
 
 /* Queue roster heading */
 .queue-roster {
@@ -345,6 +348,149 @@
 .queue-item[data-status="called"] .queue-status .badge {
     background: #F0FDFA !important;
     color: #0F766E !important;
+}
+
+/* Active patient ticket badge */
+#qm-ticket-number.ticket-badge-lg {
+    width: max-content !important;
+    min-width: 190px !important;
+    max-width: none !important;
+
+    height: 66px !important;
+    min-height: 66px !important;
+
+    padding: 12px 24px !important;
+    box-sizing: border-box !important;
+    flex: 0 0 auto !important;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Keep active patient console text rows consistent */
+#qm-patient-name {
+    display: block;
+    min-height: 22px;
+    line-height: 22px;
+}
+
+#qm-clinic-room {
+    display: block;
+    min-height: 20px;
+    line-height: 20px;
+}
+
+/* Start Consultation — colours only */
+#qm-btn-start-consult:not(:disabled) {
+    background-color: #0B7285 !important;
+    color: #FFFFFF !important;
+    border-color: #0B7285 !important;
+}
+
+#qm-btn-start-consult:not(:disabled):hover {
+    background-color: #095E6D !important;
+}
+
+#qm-btn-start-consult:not(:disabled):active {
+    background-color: #084F5B !important;
+}
+
+#qm-btn-start-consult:disabled {
+    background-color: #0B7285 !important;
+    color: #FFFFFF !important;
+    border-color: #0B7285 !important;
+}
+
+#qm-btn-start-consult svg,
+#qm-btn-start-consult i {
+    color: inherit;
+}
+
+/* =========================================
+   ACTIVE CONSOLE ANIMATIONS
+========================================= */
+
+/* New ticket appears */
+@keyframes ticketPopIn {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Patient details appear */
+@keyframes consoleFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Patient details leave */
+@keyframes consoleFadeOut {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+}
+
+/* Subtle active status pulse */
+@keyframes consoleStatusPulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.65;
+        transform: scale(1.15);
+    }
+}
+
+/* Animation classes */
+.console-ticket-enter {
+    animation: ticketPopIn 280ms ease-out both;
+}
+
+.console-details-enter {
+    animation: consoleFadeUp 250ms ease-out both;
+}
+
+.console-details-exit {
+    animation: consoleFadeOut 180ms ease-in both;
+}
+
+.console-status-pulse {
+    animation: consoleStatusPulse 1.8s ease-in-out infinite;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    .console-ticket-enter,
+    .console-details-enter,
+    .console-details-exit,
+    .console-status-pulse {
+        animation: none !important;
+    }
 }
 
 /* Mobile queue layout */

@@ -250,7 +250,7 @@ async function refreshQueue() {
     const countBadge = document.getElementById('qm-waiting-count-badge');
 
     if (countBadge) {
-        countBadge.innerHTML = `<strong>${waitingCount}</strong> patient${waitingCount === 1 ? '' : 's'} waiting in lobby`;
+        countBadge.innerHTML = `<strong>${waitingCount}</strong> patient${waitingCount === 1 ? '' : 's'} waiting`;
     }
 
     // Render Table
@@ -269,6 +269,88 @@ async function loadActivePatient() {
     }
 }
 
+/**
+ * Care-OAU - Active Console Animation Helpers
+ */
+
+function playConsoleAnimation(element, animationClass) {
+    if (!element) return;
+
+    element.classList.remove(
+        'console-ticket-enter',
+        'console-details-enter',
+        'console-details-exit'
+    );
+
+    // Force browser reflow so the animation can restart.
+    void element.offsetWidth;
+
+    element.classList.add(animationClass);
+}
+
+function updateConsoleText(element, value, options = {}) {
+    if (!element) return;
+
+    const nextValue = String(value ?? '');
+
+    const token = String(
+        Number(element.dataset.animationToken || 0) + 1
+    );
+
+    element.dataset.animationToken = token;
+
+    if (element.textContent === nextValue) return;
+
+    const applyUpdate = () => {
+        // Ignore outdated animation callbacks.
+        if (element.dataset.animationToken !== token) return;
+
+        element.textContent = nextValue;
+
+        playConsoleAnimation(
+            element,
+            options.animationClass || 'console-details-enter'
+        );
+    };
+
+    if (options.exitFirst && element.textContent.trim()) {
+        element.classList.remove(
+            'console-ticket-enter',
+            'console-details-enter',
+            'console-details-exit'
+        );
+
+        void element.offsetWidth;
+
+        element.classList.add('console-details-exit');
+
+        window.setTimeout(applyUpdate, 180);
+        return;
+    }
+
+    applyUpdate();
+}
+
+/**
+ * Controls the active console status indicator.
+ */
+function updateConsoleStatus(element, status) {
+    if (!element) return;
+
+    element.classList.remove(
+        'console-status-pulse',
+        'console-status-steady',
+        'console-status-idle'
+    );
+
+    if (status === 'called') {
+        element.classList.add('console-status-pulse');
+    } else if (status === 'in_progress') {
+        element.classList.add('console-status-steady');
+    } else {
+        element.classList.add('console-status-idle');
+    }
+}
 
 function updateCallerUI() {
     const elNum = document.getElementById('qm-ticket-number');
@@ -280,10 +362,34 @@ function updateCallerUI() {
     const btnComplete = document.getElementById('qm-btn-complete');
     const btnNoShow = document.getElementById('qm-btn-noshow');
 
+    // No active patient
     if (!currentActiveItem) {
-        if (elNum) elNum.textContent = '---';
-        if (elName) elName.textContent = 'No patient currently called';
-        if (elRoom) elRoom.textContent = 'Consulting Room 2 - General Outpatient Clinic';
+        if (elNum) {
+            elNum.classList.add('ticket-empty');
+
+            updateConsoleText(elNum, '---', {
+                animationClass: 'console-ticket-enter'
+            });
+        }
+
+        if (elName) {
+            elName.classList.remove(
+                'console-details-enter',
+                'console-details-exit',
+                'console-status-pulse',
+                'console-status-steady',
+                'console-status-idle'
+            );
+
+            elName.textContent = 'No patient currently called';
+        }
+
+        if (elRoom) {
+            updateConsoleText(
+                elRoom,
+                'Consulting Room · Service'
+            );
+        }
 
         if (btnCallNext) btnCallNext.disabled = false;
         if (btnStart) btnStart.disabled = true;
@@ -293,46 +399,50 @@ function updateCallerUI() {
         return;
     }
 
-    const isCalled = currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.CALLED;
-    const isInProgress = currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.IN_PROGRESS;
+    const isCalled =
+        currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.CALLED;
 
+    const isInProgress =
+        currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.IN_PROGRESS;
+
+    const queueNumber = currentActiveItem.queueNumber;
+
+    // Ticket number animation
     if (elNum) {
-        elNum.textContent = currentActiveItem.queueNumber || '---';
+        elNum.classList.toggle('ticket-empty', !queueNumber);
+
+        updateConsoleText(elNum, queueNumber || '---', {
+            animationClass: 'console-ticket-enter'
+        });
     }
 
+    // Student name and matric number — completely static
     if (elName) {
-        elName.textContent = `${currentActiveItem.studentName || 'Student'} (${currentActiveItem.matricNo || 'Not available'})`;
+        elName.classList.remove(
+            'console-details-enter',
+            'console-details-exit',
+            'console-status-pulse',
+            'console-status-steady',
+            'console-status-idle'
+        );
+
+        elName.textContent =
+            `${currentActiveItem.studentName || 'Student'} (${currentActiveItem.matricNo || 'Not available'})`;
     }
 
+    // Consulting room and service animation
     if (elRoom) {
-        const heading = isCalled
-            ? 'Patient Called'
-            : isInProgress
-                ? 'Active Patient In Room'
-                : 'Active Patient';
+        const roomDetails =
+            `${currentActiveItem.room || 'Consulting Room'} · ${currentActiveItem.serviceName || 'Service'}`;
 
-        elRoom.textContent = `${currentActiveItem.room || 'Room 2'} - ${currentActiveItem.serviceName || 'General Outpatient Clinic'} - ${heading}`;
+        updateConsoleText(elRoom, roomDetails);
     }
 
-    // Prevent calling another patient while one is active.
-    if (btnCallNext) {
-        btnCallNext.disabled = true;
-    }
-
-    // Start is only available after the patient has been called.
-    if (btnStart) {
-        btnStart.disabled = !isCalled;
-    }
-
-    // Complete is only available during consultation.
-    if (btnComplete) {
-        btnComplete.disabled = !isInProgress;
-    }
-
-    // No Show is only available before consultation starts.
-    if (btnNoShow) {
-        btnNoShow.disabled = !isCalled;
-    }
+    // Button states
+    if (btnCallNext) btnCallNext.disabled = true;
+    if (btnStart) btnStart.disabled = !isCalled;
+    if (btnComplete) btnComplete.disabled = !isInProgress;
+    if (btnNoShow) btnNoShow.disabled = !isCalled;
 }
 
 function renderQueueTable(queue) {
