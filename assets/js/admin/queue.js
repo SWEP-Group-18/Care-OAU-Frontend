@@ -173,33 +173,40 @@ function initControls() {
 
   // Mark active patient as No Show
   if (btnNoShow) {
-    btnNoShow.addEventListener('click', () => {
-      if (!currentActiveItem) return;
+      btnNoShow.addEventListener('click', () => {
+          if (!currentActiveItem) return;
 
-      const patient = currentActiveItem;
+          const patient = currentActiveItem;
 
-      Modal.confirm({
-        title: 'Mark as No Show?',
-        message: `Mark patient ${patient?.studentName || 'Student'} (${patient.queueNumber}) as absent after repeated calls?`,
-        confirmText: 'Mark No Show',
-        confirmClass: 'btn-danger',
+          Modal.confirm({
+              title: 'Mark as No Show?',
+              message: `Mark ${patient.studentName || 'Student'} (${patient.queueNumber}) as No Show?`,
+              confirmText: 'Mark No Show',
+              confirmClass: 'btn-danger',
 
-        onConfirm: async () => {
-          const result = await QueueService.markNoShow(patient.id);
+              onConfirm: async () => {
+                  const result = await QueueService.markNoShow(
+                      patient.publicId || patient.id
+                  );
 
-          if (!result.success) {
-            Toast.warning(result.message);
-            return false;
-          }
+                  if (!result.success) {
+                      Toast.warning(result.message);
+                      return false;
+                  }
 
-          Toast.warning(
-            `${patient?.studentName || 'Student'} marked as No Show.`
-          );
+                  currentActiveItem = null;
+                  updateCallerUI();
 
-          refreshQueue();
-        }
+                  Toast.warning(
+                      `${patient.studentName || 'Student'} marked as No Show.`
+                  );
+
+                  await refreshQueue();
+
+                  return true;
+              }
+          });
       });
-    });
   }
 
   // Emergency triage override
@@ -613,32 +620,43 @@ window.qmCompleteDirect = async (id) => {
 };
 
 window.qmMarkNoShowDirect = async (id) => {
-  const queue = await QueueService.getQueue();
-  const patient = queue.find(q => q.id === id || q.publicId === id);
+    const queue = await QueueService.getQueue();
+    const patient = queue.find(q => q.id === id || q.publicId === id);
 
-  if (!patient || patient.status !== APP_CONFIG.QUEUE_STATUS.CALLED) {
-    Toast.warning('Only called patients can be marked as No Show.');
-    return;
-  }
-
-  Modal.confirm({
-    title: 'Mark as No Show?',
-    message: `Mark ${patient.studentName || 'Student'} (${patient.queueNumber}) as No Show?`,
-    confirmText: 'Mark as No Show',
-    confirmClass: 'btn-danger',
-    onConfirm: async () => {
-      const result = await QueueService.markNoShow(id);
-
-      if (!result.success) {
-        Toast.warning(result.message);
-        return false;
-      }
-
-      expandedQueueItems.delete(id);
-      Toast.warning(`${patient.studentName || 'Student'} marked as No Show.`);
-      await refreshQueue();
+    if (!patient || patient.status !== APP_CONFIG.QUEUE_STATUS.CALLED) {
+        Toast.warning('Only called patients can be marked as No Show.');
+        return;
     }
-  });
+
+    Modal.confirm({
+        title: 'Mark as No Show?',
+        message: `Mark ${patient.studentName || 'Student'} (${patient.queueNumber}) as No Show?`,
+        confirmText: 'Mark as No Show',
+        confirmClass: 'btn-danger',
+
+        onConfirm: async () => {
+            const result = await QueueService.markNoShow(
+                patient.publicId || patient.id
+            );
+    
+            if (!result.success) {
+                Toast.warning(result.message);
+                return false;
+            }
+    
+            currentActiveItem = null;
+            updateCallerUI();
+    
+            Toast.warning(
+                `${patient.studentName || 'Student'} marked as No Show.`
+            );
+    
+            await refreshQueue();
+    
+            return true;
+        } 
+
+    });
 };
 
 window.addEventListener('storage', event => { if (event.key?.startsWith('care_oau_')) refreshQueue(); });

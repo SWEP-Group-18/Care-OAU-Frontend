@@ -66,25 +66,78 @@ export const QueueService = {
     return { success: true, patient };
   },
 
+  
   async markNoShow(queueId) {
-    const cleanId = String(queueId || '').trim();
-    if (!APP_CONFIG.USE_MOCK_DATA && cleanId && !cleanId.startsWith('emg_')) {
-      try {
-        await Api.patch(`/admin/queue/${cleanId}/no-show`);
-      } catch (err) {
-        // Fallback
-      }
-    }
+      const cleanId = String(queueId || '').trim();
 
-    const queue = await this.getQueue();
-    const patient = queue.find(q => q.id === queueId || q.publicId === queueId);
-    if (!patient || !['Waiting', 'Called'].includes(patient.status)) return { success: false, message: 'Only waiting or called patients can be marked absent.' };
-    patient.status = APP_CONFIG.QUEUE_STATUS.NO_SHOW;
-    Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, queue);
-    const appointments = Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, []);
-    Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, appointments.map(a => (a.id === patient.appointmentId || a.publicId === patient.appointmentId) ? { ...a, status: 'No Show' } : a));
-    return { success: true, patient };
+      if (!cleanId) {
+          return {
+              success: false,
+              message: 'Invalid queue ID.'
+          };
+      }
+
+      // Mock and emergency queue handling
+      if (APP_CONFIG.USE_MOCK_DATA || cleanId.startsWith('emg_')) {
+          const queue = await this.getQueue();
+
+          const patient = queue.find(q =>
+              String(q.id) === cleanId ||
+              String(q.publicId) === cleanId
+          );
+
+          if (!patient || !['Waiting', 'Called'].includes(patient.status)) {
+              return {
+                  success: false,
+                  message: 'Only waiting or called patients can be marked absent.'
+              };
+          }
+
+          patient.status = APP_CONFIG.QUEUE_STATUS.NO_SHOW;
+          Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, queue);
+
+          const appointments = Storage.get(
+              APP_CONFIG.STORAGE_KEYS.APPOINTMENTS,
+              []
+          );
+
+          Storage.set(
+              APP_CONFIG.STORAGE_KEYS.APPOINTMENTS,
+              appointments.map(a =>
+                  (a.id === patient.appointmentId ||
+                  a.publicId === patient.appointmentId)
+                      ? { ...a, status: 'No Show' }
+                      : a
+              )
+          );
+
+          return { success: true, patient };
+      }
+
+      // Real backend operation
+      try {
+          await Api.patch(`/admin/queue/${cleanId}/no-show`);
+
+          const queue = await this.getQueue();
+
+          const patient = queue.find(q =>
+              String(q.id) === cleanId ||
+              String(q.publicId) === cleanId
+          );
+
+          return {
+              success: true,
+              patient: patient || { id: cleanId, publicId: cleanId }
+          };
+
+      } catch (err) {
+          return {
+              success: false,
+              message: err.message || 'Unable to mark patient as No Show.'
+          };
+      }
   },
+
 
   /**
    * Get all active queue items
