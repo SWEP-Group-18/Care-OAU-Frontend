@@ -13,256 +13,341 @@ import { Modal } from '../components/modal.js';
 import { Utils } from '../core/utils.js';
 import { APP_CONFIG } from '../core/config.js';
 import { Storage } from '../core/storage.js';
+import { socket } from '../core/socket.js';
 
 let activeStatusFilter = 'all';
 let currentActiveItem = null;
 const expandedQueueItems = new Set();
 
+let queueRefreshPromise = null;
+let queueRefreshRequested = false;
+
+let shouldAnimateQueueMovement = false;
+let recentlyCompletedQueueId = null;
+let completedQueueTimer = null;
+
 document.addEventListener('DOMContentLoaded', () => {
   if (!Navigation.requireAuth('admin')) return;
+
   Header.render('Clinic Queue Management & Callboard');
   AdminSidebar.render();
 
   initControls();
+
   refreshQueue();
   loadActivePatient();
+
+  socket.on('queue:created', handleQueueChange);
+  socket.on('queue:updated', handleQueueChange);
 });
 
+function showQueueLoader() {
+    const queueList = document.getElementById('queue-list');
+
+    if (!queueList || queueList.children.length > 0) return;
+
+    queueList.innerHTML = `
+        <div style="text-align: center; padding: var(--space-8);">
+            <div class="spinner" style="margin: 0 auto var(--space-2);"></div>
+            <p class="text-xs text-muted">Loading patient queue...</p>
+        </div>
+    `;
+}
+
+function handleQueueChange(data) {
+    if (!data?.queue) return;
+
+    shouldAnimateQueueMovement = true;
+
+    refreshQueue();
+    loadActivePatient();
+}
+
 function initControls() {
-  const tabs = document.getElementById('queue-status-tabs');
+    const tabs = document.getElementById('queue-status-tabs');
 
-  if (tabs) {
-    tabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        tabs.querySelectorAll('.tab-filter-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+    if (tabs) {
+        tabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                tabs.querySelectorAll('.tab-filter-btn').forEach(b => {
+                    b.classList.remove('active');
+                });
 
-        activeStatusFilter = btn.dataset.status;
-        refreshQueue();
-      });
-    });
-  }
+                btn.classList.add('active');
+                activeStatusFilter = btn.dataset.status;
 
-  // Queue list interactions
-  const queueList = document.getElementById('queue-list');
+                refreshQueue();
+            });
+        });
+    }
 
-  if (queueList) {
-    queueList.addEventListener('click', event => {
-      const toggle = event.target.closest('[data-queue-toggle]');
+    // Queue list interactions
+    const queueList = document.getElementById('queue-list');
 
-      if (toggle) {
-        const queueId = toggle.dataset.queueId;
+    if (queueList) {
+        queueList.addEventListener('click', event => {
+            const toggle = event.target.closest('[data-queue-toggle]');
 
-        if (expandedQueueItems.has(queueId)) {
-          expandedQueueItems.delete(queueId);
-        } else {
-          expandedQueueItems.add(queueId);
-        }
+            if (toggle) {
+                const queueId = toggle.dataset.queueId;
 
-        refreshQueue();
-        return;
-      }
+                if (expandedQueueItems.has(queueId)) {
+                    expandedQueueItems.delete(queueId);
+                } else {
+                    expandedQueueItems.add(queueId);
+                }
 
-      const action = event.target.closest('[data-queue-action]');
-
-      if (action && action.dataset.queueAction === 'no-show') {
-        window.qmMarkNoShowDirect(action.dataset.queueId);
-      }
-    });
-  }
-
-  // Caller console buttons
-  const btnCallNext = document.getElementById('qm-btn-call-next');
-  const btnStart = document.getElementById('qm-btn-start-consult');
-  const btnComplete = document.getElementById('qm-btn-complete');
-  const btnNoShow = document.getElementById('qm-btn-noshow');
-  const btnEmergency = document.getElementById('btn-emergency-call');
-
-  // Call next patient
-  if (btnCallNext) {
-    btnCallNext.addEventListener('click', async () => {
-        btnCallNext.disabled = true;
-
-        try {
-            const res = await QueueService.callNextPatient();
-
-            if (!res.success) {
-                Toast.info(res.message);
+                refreshQueue();
                 return;
             }
 
-            currentActiveItem = res.patient;
-            updateCallerUI();
+            const action = event.target.closest('[data-queue-action]');
 
-            Toast.success(
-                `Now Calling Ticket ${res.patient.queueNumber}: ${res.patient.studentName || 'Student'}`
-            );
+            if (action && action.dataset.queueAction === 'no-show') {
+                window.qmMarkNoShowDirect(action.dataset.queueId);
+            }
+        });
+    }
 
-            await refreshQueue();
+    // Caller console buttons
+    const btnCallNext = document.getElementById('qm-btn-call-next');
+    const btnStart = document.getElementById('qm-btn-start-consult');
+    const btnComplete = document.getElementById('qm-btn-complete');
+    const btnNoShow = document.getElementById('qm-btn-noshow');
+    const btnEmergency = document.getElementById('btn-emergency-call');
 
-        } finally {
-            btnCallNext.disabled = false;
-        }
-    });
-  }
+    // Call next patient
+    if (btnCallNext) {
+        btnCallNext.addEventListener('click', async () => {
+            btnCallNext.disabled = true;
 
-  // Start consultation
-  if (btnStart) {
-    btnStart.addEventListener('click', async () => {
-        if (!currentActiveItem) return;
+            try {
+                const res = await QueueService.callNextPatient();
 
-        const patient = currentActiveItem;
-        btnStart.disabled = true;
+                if (!res.success) {
+                    Toast.info(res.message);
+                    return;
+                }
 
-        try {
-            const result = await QueueService.startConsultation(patient.publicId);
+                currentActiveItem = res.patient;
+                updateCallerUI();
 
-            if (!result.success) {
-                Toast.warning(result.message);
+                Toast.success(
+                    `Now Calling Ticket ${res.patient.queueNumber}: ${res.patient.studentName || 'Student'}`
+                );
+
+                await refreshQueue();
+
+            } catch (err) {
+                console.error('[Queue] Failed to call next patient:', err);
+                Toast.error('Unable to call the next patient.');
+
+            } finally {
+                updateCallerUI();
+            }
+        });
+    }
+
+    // Start consultation
+    if (btnStart) {
+        btnStart.addEventListener('click', async () => {
+            if (!currentActiveItem) return;
+
+            const patient = currentActiveItem;
+            btnStart.disabled = true;
+
+            try {
+                const result = await QueueService.startConsultation(
+                    patient.publicId
+                );
+
+                if (!result.success) {
+                    Toast.warning(result.message);
+                    return;
+                }
+
+                currentActiveItem.status = APP_CONFIG.QUEUE_STATUS.IN_PROGRESS;
+
+                updateCallerUI();
+
+                Toast.success(
+                    `Consultation started for ${patient.studentName || 'Student'}`
+                );
+
+                await refreshQueue();
+
+            } catch (err) {
+                console.error('[Queue] Failed to start consultation:', err);
+                Toast.error('Unable to start the consultation.');
+
+            } finally {
+                updateCallerUI();
+            }
+        });
+    }
+
+    // Complete visit
+    if (btnComplete) {
+        btnComplete.addEventListener('click', async () => {
+            if (!currentActiveItem) return;
+
+            const patient = currentActiveItem;
+            const patientId = String(patient.publicId || patient.id || '');
+
+            if (!patientId) {
+                Toast.error('Unable to identify this queue patient.');
                 return;
             }
 
-            currentActiveItem.status = APP_CONFIG.QUEUE_STATUS.IN_PROGRESS;
+            btnComplete.disabled = true;
 
-            updateCallerUI();
+            try {
+                const result = await QueueService.completeVisit(patientId);
 
-            Toast.success(
-                `Consultation started for ${patient.studentName || 'Student'}`
-            );
+                if (!result.success) {
+                    Toast.warning(result.message);
+                    return;
+                }
 
-            await refreshQueue();
+                // Clear any previous completion timer.
+                if (completedQueueTimer) {
+                    clearTimeout(completedQueueTimer);
+                    completedQueueTimer = null;
+                }
 
-        } finally {
-            updateCallerUI();
-        }
-    });
-  }
+                // Keep this completed patient at the top temporarily.
+                recentlyCompletedQueueId = patientId;
 
-  // Complete visit
-  if (btnComplete) {
-      btnComplete.addEventListener('click', async () => {
-          if (!currentActiveItem) return;
+                currentActiveItem = null;
+                updateCallerUI();
 
-          const patient = currentActiveItem;
-          btnComplete.disabled = true;
+                Toast.success(
+                    `Consultation completed for ${patient.studentName || 'Student'} (${patient.queueNumber})`
+                );
 
-          try {
-              const result = await QueueService.completeVisit(patient.publicId);
+                // Animate the completed patient into the top position.
+                shouldAnimateQueueMovement = true;
+                await refreshQueue();
 
-              if (!result.success) {
-                  Toast.warning(result.message);
-                  return;
-              }
+                // After 2 seconds, move the patient into History.
+                completedQueueTimer = setTimeout(() => {
+                    recentlyCompletedQueueId = null;
+                    completedQueueTimer = null;
 
-              Toast.success(
-                  `Consultation completed for ${patient.studentName || 'Student'} (${patient.queueNumber})`
-              );
+                    // Animate the completed patient down and the
+                    // remaining patients up into their new positions.
+                    shouldAnimateQueueMovement = true;
+                    refreshQueue();
+                }, 2000);
 
-              // Clear the active patient after backend confirmation.
-              currentActiveItem = null;
+            } catch (err) {
+                recentlyCompletedQueueId = null;
 
-              updateCallerUI();
+                console.error('[Queue] Failed to complete visit:', err);
+                Toast.error('Unable to complete the consultation.');
 
-              await refreshQueue();
+            } finally {
+                updateCallerUI();
+            }
+        });
+    }
 
-          } finally {
-              updateCallerUI();
-          }
-      });
-  }
+    // Mark active patient as No Show
+    if (btnNoShow) {
+        btnNoShow.addEventListener('click', () => {
+            if (!currentActiveItem) return;
 
-  // Mark active patient as No Show
-  if (btnNoShow) {
-      btnNoShow.addEventListener('click', () => {
-          if (!currentActiveItem) return;
+            const patient = currentActiveItem;
 
-          const patient = currentActiveItem;
+            Modal.confirm({
+                title: 'Mark No Show?',
+                message: `Mark ${patient.studentName || 'Student'} (${patient.queueNumber}) as No Show?`,
+                confirmText: 'Mark No Show',
+                confirmClass: 'btn-danger',
 
-          Modal.confirm({
-              title: 'Mark as No Show?',
-              message: `Mark ${patient.studentName || 'Student'} (${patient.queueNumber}) as No Show?`,
-              confirmText: 'Mark No Show',
-              confirmClass: 'btn-danger',
+                onConfirm: async () => {
+                    const result = await QueueService.markNoShow(
+                        patient.publicId || patient.id
+                    );
 
-              onConfirm: async () => {
-                  const result = await QueueService.markNoShow(
-                      patient.publicId || patient.id
-                  );
+                    if (!result.success) {
+                        Toast.warning(result.message);
+                        return false;
+                    }
 
-                  if (!result.success) {
-                      Toast.warning(result.message);
-                      return false;
-                  }
+                    currentActiveItem = null;
+                    updateCallerUI();
 
-                  currentActiveItem = null;
-                  updateCallerUI();
+                    Toast.warning(
+                        `${patient.studentName || 'Student'} marked as No Show.`
+                    );
 
-                  Toast.warning(
-                      `${patient.studentName || 'Student'} marked as No Show.`
-                  );
+                    await refreshQueue();
 
-                  await refreshQueue();
+                    return true;
+                }
+            });
+        });
+    }
 
-                  return true;
-              }
-          });
-      });
-  }
-
-  // Emergency triage override
-  if (btnEmergency) {
-    btnEmergency.addEventListener('click', () => {
-      Modal.confirm({
-        title: 'Emergency Triage Override',
-        message: 'Insert an immediate critical priority emergency case to the front of the consulting queue?',
-        confirmText: 'Dispatch Emergency Case',
-        confirmClass: 'btn-danger',
-
-        onConfirm: async () => {
-          const queue = await QueueService.getQueue();
-
-          const emergencyItem = {
-            id: `emg_${Date.now()}`,
-            queueNumber: `EMG-${Math.floor(10 + Math.random() * 90)}`,
-            patientName: 'Emergency Triage Patient',
-            matricNo: 'EMERGENCY',
-            doctorName: 'Dr. O. A. Adeleke',
-            serviceName: 'Emergency Triage & Resuscitation',
-            room: 'Emergency Bay 1',
-            status: APP_CONFIG.QUEUE_STATUS.CALLED,
-            checkInTime: new Date().toISOString()
-          };
-
-          Storage.set(
-            APP_CONFIG.STORAGE_KEYS.QUEUE,
-            [emergencyItem, ...queue]
-          );
-
-          Toast.warning(
-            `Emergency Patient ${emergencyItem.queueNumber} dispatched to Emergency Bay 1!`
-          );
-
-          refreshQueue();
-        }
-      });
-    });
-  }
+    // Emergency override requires a backend implementation.
+    // Do not create emergency queue records in the browser.
+    if (btnEmergency) {
+        btnEmergency.disabled = true;
+        btnEmergency.title = 'Emergency dispatch is not available yet.';
+    }
 }
 
 async function refreshQueue() {
-    const queue = await QueueService.getQueue();
+    queueRefreshRequested = true;
+    showQueueLoader();
 
-    // Count waiting
-    const waitingCount = queue.filter(q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING).length;
-    const countBadge = document.getElementById('qm-waiting-count-badge');
-
-    if (countBadge) {
-        countBadge.innerHTML = `<strong>${waitingCount}</strong> patient${waitingCount === 1 ? '' : 's'} waiting`;
+    if (queueRefreshPromise) {
+        return queueRefreshPromise;
     }
 
-    // Render Table
-    renderQueueTable(queue);
-    AdminSidebar.render();
+    queueRefreshPromise = (async () => {
+        try {
+            while (queueRefreshRequested) {
+                queueRefreshRequested = false;
+
+                const queue = await QueueService.getQueue();
+
+                const waitingCount = queue.filter(
+                    q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING
+                ).length;
+
+                const countBadge = document.getElementById(
+                    'qm-waiting-count-badge'
+                );
+
+                if (countBadge) {
+                    countBadge.innerHTML = `
+                        <strong>${waitingCount}</strong>
+                        patient${waitingCount === 1 ? '' : 's'} waiting
+                    `;
+                }
+
+                const shouldAnimate = shouldAnimateQueueMovement;
+                shouldAnimateQueueMovement = false;
+
+                renderQueueTable(queue, {
+                    animate: shouldAnimate
+                });
+
+                AdminSidebar.render();
+            }
+        } catch (err) {
+            console.error('[Queue] Error refreshing queue:', err);
+            Toast.error(
+                'Unable to refresh the patient queue. Please try again.'
+            );
+        } finally {
+            queueRefreshPromise = null;
+        }
+    })();
+
+    return queueRefreshPromise;
 }
 
 async function loadActivePatient() {
@@ -452,151 +537,287 @@ function updateCallerUI() {
     if (btnNoShow) btnNoShow.disabled = !isCalled;
 }
 
-function renderQueueTable(queue) {
-  const queueList = document.getElementById('queue-list');
-  const patientCount = document.getElementById('qm-patient-count');
+/**
+ * Animate queue rows when their positions change.
+ * Uses the FLIP technique (First, Last, Invert, Play).
+ */
+function animateQueueMovement(queueList, previousPositions) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+    }
 
-  if (!queueList) return;
+    const currentRows = queueList.querySelectorAll(
+        '.queue-item[data-queue-id]'
+    );
 
-  const filtered = queue.filter(item => {
-    if (activeStatusFilter === 'all') return true;
-    return item.status === activeStatusFilter;
-  });
+    currentRows.forEach(row => {
+        const queueId = row.dataset.queueId;
+        const previousTop = previousPositions.get(queueId);
 
-  if (patientCount) {
-    patientCount.textContent = `${filtered.length} patient${filtered.length === 1 ? '' : 's'}`;
-  }
+        if (previousTop === undefined) return;
 
-  if (filtered.length === 0) {
-    queueList.innerHTML = `
-      <div class="queue-empty-state">
-        No patients with this status right now.
-      </div>
-    `;
-    return;
-  }
+        const currentTop = row.getBoundingClientRect().top;
+        const difference = previousTop - currentTop;
 
-  queueList.innerHTML = filtered.map((item, index) => {
-    const queueId = String(item.id || item.publicId || '');
-    const safeId = Utils.escapeHtml(queueId);
-    const detailsId = `queue-details-${index}`;
-    const isExpanded = expandedQueueItems.has(queueId);
+        if (Math.abs(difference) < 2) return;
 
-    const status = String(item.status || '').toLowerCase()
-      .replace(/\s+/g, '-');
+        // Start the row at its previous position.
+        row.style.transition = 'none';
+        row.style.transform = `translateY(${difference}px)`;
+        row.style.willChange = 'transform';
 
-    const isCalled = item.status === APP_CONFIG.QUEUE_STATUS.CALLED;
-    const isWaiting = item.status === APP_CONFIG.QUEUE_STATUS.WAITING;
+        // Force layout before starting the transition.
+        void row.offsetHeight;
 
-    const isFinished = [
-      APP_CONFIG.QUEUE_STATUS.COMPLETED,
-      APP_CONFIG.QUEUE_STATUS.NO_SHOW,
-      'Cancelled'
-    ].includes(item.status);
+        requestAnimationFrame(() => {
+            row.style.transition =
+                'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)';
 
-    const canMarkNoShow = isCalled;
-    const canCancel = false; // Backend cancellation is not implemented yet.
+            row.style.transform = 'translateY(0)';
 
-    const studentName = Utils.escapeHtml(item.studentName || item.patientName || 'Student');
-    const matricNo = Utils.escapeHtml(item.matricNo || 'Not available');
-    const serviceName = Utils.escapeHtml(item.serviceName || 'General Consultation');
-    const consultingRoom = Utils.escapeHtml(item.room || 'Not assigned');
-    const queueNumber = Utils.escapeHtml(item.queueNumber || '---');
-    const checkInTime = Utils.escapeHtml(Utils.formatTime(item.checkInTime) || 'Today');
+            row.addEventListener('transitionend', event => {
+                if (event.propertyName !== 'transform') return;
 
-    return `
-      <article
-        class="queue-item ${isExpanded ? 'expanded' : ''} ${isFinished ? 'queue-item-finished' : ''}"
-        data-status="${Utils.escapeHtml(status)}"
-      >
-        <button
-          type="button"
-          class="queue-item-header"
-          data-queue-toggle
-          data-queue-id="${safeId}"
-          aria-expanded="${isExpanded}"
-          aria-controls="${detailsId}"
-        >
-          <span class="queue-number">${queueNumber}</span>
+                row.style.transition = '';
+                row.style.transform = '';
+                row.style.willChange = '';
+            }, { once: true });
+        });
+    });
+}
 
-          <span class="queue-student">
-            <span class="queue-student-name">${studentName}</span>
-          </span>
+function renderQueueTable(queue, { animate = false } = {}) {
+    const queueList = document.getElementById('queue-list');
+    const patientCount = document.getElementById('qm-patient-count');
 
-          <span class="queue-service">${serviceName}</span>
+    if (!queueList) return;
 
-          <span class="queue-status">
-            ${Utils.getStatusBadge(item.status)}
-          </span>
+    // Use the same identifier everywhere.
+    const getQueueId = item =>
+        String(item.publicId || item.id || '');
 
-          <span class="queue-chevron" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24"
-              fill="none" stroke="currentColor" stroke-width="2">
-              <path d="m6 9 6 6 6-6"/>
-            </svg>
-          </span>
-        </button>
+    // Capture existing row positions before replacing the list.
+    const previousPositions = new Map();
 
-        <div
-          class="queue-item-details"
-          id="${detailsId}"
-          ${isExpanded ? '' : 'hidden'}
-        >
-          <div class="queue-details-grid">
-            <div class="queue-detail">
-              <span class="queue-detail-label">Matric Number</span>
-              <span class="queue-detail-value">${matricNo}</span>
+    if (animate) {
+        queueList.querySelectorAll('.queue-item[data-queue-id]').forEach(row => {
+            previousPositions.set(
+                row.dataset.queueId,
+                row.getBoundingClientRect().top
+            );
+        });
+    }
+
+    // Extract the numeric part of the original ticket number.
+    const getQueueNumber = item => {
+        const match = String(item.queueNumber || '').match(/\d+/);
+        return match ? Number(match[0]) : Infinity;
+    };
+
+    // Called → In Progress → Waiting → History.
+    const statusOrder = {
+        [APP_CONFIG.QUEUE_STATUS.CALLED]: 0,
+        [APP_CONFIG.QUEUE_STATUS.IN_PROGRESS]: 1,
+        [APP_CONFIG.QUEUE_STATUS.WAITING]: 2,
+        [APP_CONFIG.QUEUE_STATUS.COMPLETED]: 3,
+        [APP_CONFIG.QUEUE_STATUS.NO_SHOW]: 3,
+        [APP_CONFIG.QUEUE_STATUS.CANCELLED]: 3,
+        cancelled: 3,
+        Cancelled: 3
+    };
+
+    const sortedQueue = [...queue].sort((a, b) => {
+        const aId = getQueueId(a);
+        const bId = getQueueId(b);
+
+        // Keep the recently completed patient at the top for 2 seconds.
+        if (recentlyCompletedQueueId && aId === recentlyCompletedQueueId) {
+            return -1;
+        }
+
+        if (recentlyCompletedQueueId && bId === recentlyCompletedQueueId) {
+            return 1;
+        }
+
+        const aOrder = statusOrder[a.status] ?? 99;
+        const bOrder = statusOrder[b.status] ?? 99;
+
+        if (aOrder !== bOrder) {
+            return aOrder - bOrder;
+        }
+
+        // Preserve original ticket numbers within each status group.
+        return getQueueNumber(a) - getQueueNumber(b);
+    });
+
+    // Apply the selected status filter after sorting.
+    const filtered = sortedQueue.filter(item => {
+        if (activeStatusFilter === 'all') return true;
+
+        return item.status === activeStatusFilter;
+    });
+
+    if (patientCount) {
+        patientCount.textContent =
+            `${filtered.length} patient${filtered.length === 1 ? '' : 's'}`;
+    }
+
+    if (filtered.length === 0) {
+        queueList.innerHTML = `
+            <div class="queue-empty-state">
+                No patients with this status right now.
             </div>
+        `;
 
-            <div class="queue-detail">
-              <span class="queue-detail-label">Consulting Room</span>
-              <span class="queue-detail-value">${consultingRoom}</span>
-            </div>
+        return;
+    }
 
-            <div class="queue-detail">
-              <span class="queue-detail-label">Check-in Time</span>
-              <span class="queue-detail-value">${checkInTime}</span>
-            </div>
-          </div>
+    queueList.innerHTML = filtered.map((item, index) => {
+        const queueId = getQueueId(item);
+        const safeId = Utils.escapeHtml(queueId);
+        const detailsId = `queue-details-${index}`;
+        const isExpanded = expandedQueueItems.has(queueId);
 
-          <div class="queue-item-actions">
-            ${
-              isFinished
-                ? `<span class="queue-no-actions">No further actions</span>`
-                : `
-                  <button
+        const status = String(item.status || '').toLowerCase()
+            .replace(/\s+/g, '-');
+
+        const isCalled =
+            item.status === APP_CONFIG.QUEUE_STATUS.CALLED;
+
+        const isWaiting =
+            item.status === APP_CONFIG.QUEUE_STATUS.WAITING;
+
+        const isFinished = [
+            APP_CONFIG.QUEUE_STATUS.COMPLETED,
+            APP_CONFIG.QUEUE_STATUS.NO_SHOW,
+            APP_CONFIG.QUEUE_STATUS.CANCELLED,
+            'Cancelled',
+            'cancelled'
+        ].includes(item.status);
+
+        const canMarkNoShow = isCalled || isWaiting;
+
+        const studentName = Utils.escapeHtml(
+            item.studentName || item.patientName || 'Student'
+        );
+
+        const matricNo = Utils.escapeHtml(
+            item.matricNo || 'Not available'
+        );
+
+        const serviceName = Utils.escapeHtml(
+            item.serviceName || 'General Consultation'
+        );
+
+        const consultingRoom = Utils.escapeHtml(
+            item.room || 'Not assigned'
+        );
+
+        const queueNumber = Utils.escapeHtml(
+            item.queueNumber || '---'
+        );
+
+        const checkInTime = Utils.escapeHtml(
+            Utils.formatTime(item.checkInTime) || 'Today'
+        );
+
+        return `
+            <article
+                class="queue-item ${isExpanded ? 'expanded' : ''} ${isFinished ? 'queue-item-finished' : ''}"
+                data-queue-id="${safeId}"
+                data-status="${Utils.escapeHtml(status)}"
+            >
+                <button
                     type="button"
-                    class="btn btn-outline-danger btn-sm queue-action-cancel"
-                    data-queue-action="cancel"
+                    class="queue-item-header"
+                    data-queue-toggle
                     data-queue-id="${safeId}"
-                    disabled
-                    title="Queue cancellation is not available yet"
-                  >
-                    Cancel
-                  </button>
+                    aria-expanded="${isExpanded}"
+                    aria-controls="${detailsId}"
+                >
+                    <span class="queue-number">${queueNumber}</span>
 
-                  ${
-                    isWaiting || isCalled
-                      ? `
-                        <button
-                          type="button"
-                          class="btn btn-outline-danger btn-sm"
-                          data-queue-action="no-show"
-                          data-queue-id="${safeId}"
-                          ${canMarkNoShow ? '' : 'disabled title="Only called patients can be marked as No Show"'}
-                        >
-                          Mark as No Show
-                        </button>
-                      `
-                      : ''
-                  }
-                `
-            }
-          </div>
-        </div>
-      </article>
-    `;
-  }).join('');
+                    <span class="queue-student">
+                        <span class="queue-student-name">${studentName}</span>
+                    </span>
+
+                    <span class="queue-service">${serviceName}</span>
+
+                    <span class="queue-status">
+                        ${Utils.getStatusBadge(item.status)}
+                    </span>
+
+                    <span class="queue-chevron" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24"
+                            fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="m6 9 6 6 6-6"/>
+                        </svg>
+                    </span>
+                </button>
+
+                <div
+                    class="queue-item-details"
+                    id="${detailsId}"
+                    ${isExpanded ? '' : 'hidden'}
+                >
+                    <div class="queue-details-grid">
+                        <div class="queue-detail">
+                            <span class="queue-detail-label">Matric Number</span>
+                            <span class="queue-detail-value">${matricNo}</span>
+                        </div>
+
+                        <div class="queue-detail">
+                            <span class="queue-detail-label">Consulting Room</span>
+                            <span class="queue-detail-value">${consultingRoom}</span>
+                        </div>
+
+                        <div class="queue-detail">
+                            <span class="queue-detail-label">Check-in Time</span>
+                            <span class="queue-detail-value">${checkInTime}</span>
+                        </div>
+                    </div>
+
+                    <div class="queue-item-actions">
+                        ${
+                            isFinished
+                                ? `<span class="queue-no-actions">No further actions</span>`
+                                : `
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-danger btn-sm queue-action-cancel"
+                                        data-queue-action="cancel"
+                                        data-queue-id="${safeId}"
+                                        disabled
+                                        title="Queue cancellation is not available yet"
+                                    >
+                                        Cancel
+                                    </button>
+
+                                    ${
+                                        canMarkNoShow
+                                            ? `
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-outline-danger btn-sm"
+                                                    data-queue-action="no-show"
+                                                    data-queue-id="${safeId}"
+                                                >
+                                                    Mark No Show
+                                                </button>
+                                            `
+                                            : ''
+                                    }
+                                `
+                        }
+                    </div>
+                </div>
+            </article>
+        `;
+    }).join('');
+
+    if (animate) {
+        animateQueueMovement(queueList, previousPositions);
+    }
 }
 
 // Global direct row triggers
@@ -621,42 +842,51 @@ window.qmCompleteDirect = async (id) => {
 
 window.qmMarkNoShowDirect = async (id) => {
     const queue = await QueueService.getQueue();
-    const patient = queue.find(q => q.id === id || q.publicId === id);
 
-    if (!patient || patient.status !== APP_CONFIG.QUEUE_STATUS.CALLED) {
-        Toast.warning('Only called patients can be marked as No Show.');
+    const patient = queue.find(q =>
+        q.id === id || q.publicId === id
+    );
+
+    const canMarkNoShow = [
+        APP_CONFIG.QUEUE_STATUS.WAITING,
+        APP_CONFIG.QUEUE_STATUS.CALLED
+    ].includes(patient?.status);
+
+    if (!canMarkNoShow) {
+        Toast.warning(
+            'Only waiting or called patients can be marked as No Show.'
+        );
         return;
     }
 
     Modal.confirm({
-        title: 'Mark as No Show?',
+        title: 'Mark No Show?',
         message: `Mark ${patient.studentName || 'Student'} (${patient.queueNumber}) as No Show?`,
-        confirmText: 'Mark as No Show',
+        confirmText: 'Mark No Show',
         confirmClass: 'btn-danger',
 
         onConfirm: async () => {
             const result = await QueueService.markNoShow(
                 patient.publicId || patient.id
             );
-    
+
             if (!result.success) {
                 Toast.warning(result.message);
                 return false;
             }
-    
-            currentActiveItem = null;
-            updateCallerUI();
-    
+
             Toast.warning(
                 `${patient.studentName || 'Student'} marked as No Show.`
             );
-    
-            await refreshQueue();
-    
-            return true;
-        } 
 
+            // Let the backend determine whether an active patient remains.
+            await Promise.all([
+                refreshQueue(),
+                loadActivePatient()
+            ]);
+
+            return true;
+        }
     });
 };
 
-window.addEventListener('storage', event => { if (event.key?.startsWith('care_oau_')) refreshQueue(); });

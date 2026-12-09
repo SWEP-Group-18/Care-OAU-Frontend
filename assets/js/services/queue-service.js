@@ -143,55 +143,49 @@ export const QueueService = {
    * Get all active queue items
    */
   async getQueue() {
-    if (!APP_CONFIG.USE_MOCK_DATA) {
-      try {
-        const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
-        if (user?.role === 'admin') {
-          const res = await Api.get('/admin/queue');
-          const raw = res?.data?.queue || res?.data || (Array.isArray(res) ? res : null);
-          if (raw !== null) {
-            const mapped = raw.map(q => {
-              const queueNum = q.queueNumber || q.ticketNumber;
-              const ticketStr = typeof queueNum === 'number' ? `Q-${String(queueNum).padStart(3, '0')}` : String(queueNum || '');
-              return {
-                id: q.publicId || `que_${queueNum}`,
-                publicId: q.publicId || `que_${queueNum}`,
-                queueNumber: ticketStr,
-                ticketNumber: ticketStr,
-                appointmentId: q.appointmentPublicId || q.appointment?.publicId,
-                studentName: q.student?.name || q.studentName,
-                matricNo: q.student?.matricNumber || q.matricNo,
-                doctorName: q.doctor?.name || q.doctorName,
-                serviceName: q.assignedClinic?.name || q.serviceName,
-                room: q.assignedClinic?.consultingRoom || q.room || 'Consulting Room',
-                status: q.status === 'waiting' ? APP_CONFIG.QUEUE_STATUS.WAITING :
-                        q.status === 'called' ? APP_CONFIG.QUEUE_STATUS.CALLED :
-                        q.status === 'in_progress' ? APP_CONFIG.QUEUE_STATUS.IN_PROGRESS :
-                        q.status === 'completed' ? APP_CONFIG.QUEUE_STATUS.COMPLETED :
-                        q.status === 'no_show' ? APP_CONFIG.QUEUE_STATUS.NO_SHOW : q.status,
-                checkInTime: q.checkInTime,
-                calledAt: q.calledAt
-              };
-            });
-            Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, mapped);
-            return mapped;
-          }
-        }
-      } catch (err) {
-        // Fallback
-      }
+    if (APP_CONFIG.USE_MOCK_DATA) {
+        return INITIAL_QUEUE;
     }
 
-    let queue = Storage.get(APP_CONFIG.STORAGE_KEYS.QUEUE);
-    if (!queue) {
-      if (APP_CONFIG.USE_MOCK_DATA) {
-        queue = INITIAL_QUEUE;
-        Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, queue);
-      } else {
-        queue = [];
-      }
+    const res = await Api.get('/admin/queue');
+    const raw = res?.data?.queue || res?.data;
+
+    if (!Array.isArray(raw)) {
+        throw new Error('Invalid queue response from server.');
     }
-    return queue;
+
+    return raw.map(q => {
+        const queueNum = q.queueNumber || q.ticketNumber;
+
+        const ticketStr = typeof queueNum === 'number'
+            ? `Q-${String(queueNum).padStart(3, '0')}`
+            : String(queueNum || '');
+
+        const statusMap = {
+            waiting: APP_CONFIG.QUEUE_STATUS.WAITING,
+            called: APP_CONFIG.QUEUE_STATUS.CALLED,
+            in_progress: APP_CONFIG.QUEUE_STATUS.IN_PROGRESS,
+            completed: APP_CONFIG.QUEUE_STATUS.COMPLETED,
+            no_show: APP_CONFIG.QUEUE_STATUS.NO_SHOW,
+            cancelled: 'Cancelled'
+        };
+
+        return {
+            id: q.publicId,
+            publicId: q.publicId,
+            queueNumber: ticketStr,
+            ticketNumber: ticketStr,
+            appointmentId: q.appointmentPublicId || q.appointment?.publicId,
+            studentName: q.student?.name || q.studentName,
+            matricNo: q.student?.matricNumber || q.matricNo,
+            doctorName: q.doctor?.name || q.doctorName,
+            serviceName: q.assignedClinic?.name || q.serviceName,
+            room: q.assignedClinic?.consultingRoom || q.room || 'Consulting Room',
+            status: statusMap[q.status] || q.status,
+            checkInTime: q.checkInTime,
+            calledAt: q.calledAt
+        };
+    });
   },
 
   
