@@ -209,29 +209,38 @@ export const QueueService = {
    * Staff Action: Call next waiting patient
    */
   async callNextPatient() {
-    if (!APP_CONFIG.USE_MOCK_DATA) {
       try {
-        await Api.patch('/admin/queue/call-next');
+          const res = await Api.patch('/admin/queue/call-next');
+          const queue = res?.data?.queue;
+
+          if (!queue) {
+              return {
+                  success: false,
+                  message: 'Unable to retrieve the called patient.'
+              };
+          }
+
+          const patient = {
+              id: queue.publicId,
+              publicId: queue.publicId,
+              queueNumber: `Q-${String(queue.queueNumber).padStart(3, '0')}`,
+              ticketNumber: `Q-${String(queue.queueNumber).padStart(3, '0')}`,
+              studentName: queue.student.name,
+              matricNo: queue.student.matricNumber,
+              doctorName: queue.assignedClinic.name,
+              serviceName: queue.assignedClinic.name,
+              room: queue.assignedClinic.consultingRoom,
+              status: APP_CONFIG.QUEUE_STATUS.CALLED
+          };
+
+          return { success: true, patient };
+
       } catch (err) {
-        console.warn('[QueueService] /admin/queue/call-next notice:', err.message);
+          return {
+              success: false,
+              message: err.message || 'Unable to call the next patient.'
+          };
       }
-    }
-
-    const queue = await this.getQueue();
-    if (queue.some(q => ['Called', 'In Progress'].includes(q.status))) {
-      return { success: false, message: 'Finish the current visit or mark the called patient absent before calling the next patient.' };
-    }
-    const waitingIdx = queue.findIndex(q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING);
-
-    if (waitingIdx === -1) {
-      return { success: false, message: 'No patients currently waiting in the queue.' };
-    }
-
-    queue[waitingIdx].status = APP_CONFIG.QUEUE_STATUS.CALLED;
-    queue[waitingIdx].calledAt = new Date().toISOString();
-
-    Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, queue);
-    return { success: true, patient: queue[waitingIdx] };
   },
 
   /**
@@ -239,81 +248,82 @@ export const QueueService = {
    */
   async startConsultation(queueId) {
     const cleanId = String(queueId || '').trim();
-    if (!APP_CONFIG.USE_MOCK_DATA && cleanId && !cleanId.startsWith('emg_')) {
-      try {
-        await Api.patch(`/admin/queue/${cleanId}/start`);
-      } catch (err) {
-        console.warn(`[QueueService] /admin/queue/${cleanId}/start notice:`, err.message);
-      }
+
+    if (!cleanId) {
+        return {
+            success: false,
+            message: 'Invalid queue ID.'
+        };
     }
 
-    const queue = await this.getQueue();
-    const target = queue.find(q => q.id === queueId || q.publicId === queueId || q.queueNumber === queueId);
-    if (!target || target.status !== APP_CONFIG.QUEUE_STATUS.CALLED) return { success: false, message: 'Call the patient before starting consultation.' };
-    const updated = queue.map(q => {
-      if (q.id === queueId || q.publicId === queueId || q.queueNumber === queueId) {
-        return {
-          ...q,
-          status: APP_CONFIG.QUEUE_STATUS.IN_PROGRESS,
-          consultationStartedAt: new Date().toISOString()
-        };
-      }
-      return q;
-    });
+    try {
+        const res = await Api.patch(`/admin/queue/${cleanId}/start`);
 
-    Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, updated);
-    const appointments = Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, []);
-    Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, appointments.map(a => a.id === target.appointmentId ? { ...a, status: APP_CONFIG.APPOINTMENT_STATUS.IN_CONSULTATION } : a));
-    return { success: true };
+        return {
+            success: true,
+            message: res.message || 'Consultation started successfully.',
+            data: res.data
+        };
+
+    } catch (err) {
+        return {
+            success: false,
+            message: err.message || 'Unable to start consultation.'
+        };
+    }
   },
 
+
   /**
-   * Staff Action: Complete Patient Visit
-   */
+ * Staff Action: Complete Patient Visit
+ */
   async completeVisit(queueId) {
-    const cleanId = String(queueId || '').trim();
-    if (!APP_CONFIG.USE_MOCK_DATA && cleanId && !cleanId.startsWith('emg_')) {
-      try {
-        await Api.patch(`/admin/queue/${cleanId}/complete`);
-      } catch (err) {
-        console.warn(`[QueueService] /admin/queue/${cleanId}/complete notice:`, err.message);
-      }
-    }
+      const cleanId = String(queueId || '').trim();
 
-    const queue = await this.getQueue();
-    const target = queue.find(q => q.id === queueId || q.publicId === queueId || q.queueNumber === queueId);
-    if (!target || !['Called', 'In Progress'].includes(target.status)) return { success: false, message: 'This patient has no active visit.' };
-    const appointments = Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, []);
-
-    let completedItem = null;
-    const updatedQueue = queue.map(q => {
-      if (q.id === queueId || q.queueNumber === queueId) {
-        completedItem = q;
-        return {
-          ...q,
-          status: APP_CONFIG.QUEUE_STATUS.COMPLETED,
-          completedAt: new Date().toISOString()
-        };
-      }
-      return q;
-    });
-
-    // Also update matching appointment status to Completed
-    if (completedItem && completedItem.appointmentId) {
-      const updatedAppointments = appointments.map(apt => {
-        if (apt.id === completedItem.appointmentId) {
+      if (!cleanId) {
           return {
-            ...apt,
-            status: APP_CONFIG.APPOINTMENT_STATUS.COMPLETED,
-            completedAt: new Date().toISOString()
+              success: false,
+              message: 'Invalid queue ID.'
           };
-        }
-        return apt;
-      });
-      Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, updatedAppointments);
-    }
+      }
 
-    Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, updatedQueue);
-    return { success: true };
+      try {
+          const res = await Api.patch(`/admin/queue/${cleanId}/complete`);
+
+          return {
+              success: true,
+              message: res.message || 'Patient visit completed successfully.',
+              data: res.data
+          };
+
+      } catch (err) {
+          return {
+              success: false,
+              message: err.message || 'Unable to complete this visit.'
+          };
+      }
+  },
+  
+  async getActivePatient() {
+      const res = await Api.get('/admin/queue/active');
+      const activePatient = res.data.activePatient;
+
+      if (!activePatient) return null;
+
+      return {
+          id: activePatient.publicId,
+          publicId: activePatient.publicId,
+          queueNumber: `Q-${String(activePatient.queueNumber).padStart(3, '0')}`,
+          studentName: activePatient.student.name,
+          matricNo: activePatient.student.matricNumber,
+          doctorName: activePatient.assignedClinic.name,
+          serviceName: activePatient.assignedClinic.name,
+          room: activePatient.assignedClinic.consultingRoom,
+          status: activePatient.status === 'called'
+              ? APP_CONFIG.QUEUE_STATUS.CALLED
+              : activePatient.status === 'in_progress'
+                  ? APP_CONFIG.QUEUE_STATUS.IN_PROGRESS
+                  : activePatient.status
+      };
   }
 };

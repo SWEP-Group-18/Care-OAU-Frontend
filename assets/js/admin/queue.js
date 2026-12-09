@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initControls();
   refreshQueue();
+  loadActivePatient();
 });
 
 function initControls() {
@@ -80,57 +81,94 @@ function initControls() {
   // Call next patient
   if (btnCallNext) {
     btnCallNext.addEventListener('click', async () => {
-      const res = await QueueService.callNextPatient();
+        btnCallNext.disabled = true;
 
-      if (res.success) {
-        Toast.success(
-          `Now Calling Ticket ${res.patient.queueNumber}: ${res.patient?.studentName || 'Student'}`
-        );
-        refreshQueue();
-      } else {
-        Toast.info(res.message);
-      }
+        try {
+            const res = await QueueService.callNextPatient();
+
+            if (!res.success) {
+                Toast.info(res.message);
+                return;
+            }
+
+            currentActiveItem = res.patient;
+            updateCallerUI();
+
+            Toast.success(
+                `Now Calling Ticket ${res.patient.queueNumber}: ${res.patient.studentName || 'Student'}`
+            );
+
+            await refreshQueue();
+
+        } finally {
+            btnCallNext.disabled = false;
+        }
     });
   }
 
   // Start consultation
   if (btnStart) {
     btnStart.addEventListener('click', async () => {
-      if (!currentActiveItem) return;
+        if (!currentActiveItem) return;
 
-      const result = await QueueService.startConsultation(currentActiveItem.id);
+        const patient = currentActiveItem;
+        btnStart.disabled = true;
 
-      if (!result?.success) {
-        Toast.warning(result?.message || 'Unable to start consultation.');
-        return;
-      }
+        try {
+            const result = await QueueService.startConsultation(patient.publicId);
 
-      Toast.success(
-        `Consultation started for ${currentActiveItem?.studentName || 'Student'}`
-      );
+            if (!result.success) {
+                Toast.warning(result.message);
+                return;
+            }
 
-      refreshQueue();
+            currentActiveItem.status = APP_CONFIG.QUEUE_STATUS.IN_PROGRESS;
+
+            updateCallerUI();
+
+            Toast.success(
+                `Consultation started for ${patient.studentName || 'Student'}`
+            );
+
+            await refreshQueue();
+
+        } finally {
+            updateCallerUI();
+        }
     });
   }
 
   // Complete visit
   if (btnComplete) {
-    btnComplete.addEventListener('click', async () => {
-      if (!currentActiveItem) return;
+      btnComplete.addEventListener('click', async () => {
+          if (!currentActiveItem) return;
 
-      const result = await QueueService.completeVisit(currentActiveItem.id);
+          const patient = currentActiveItem;
+          btnComplete.disabled = true;
 
-      if (!result?.success) {
-        Toast.warning(result?.message || 'Unable to complete this visit.');
-        return;
-      }
+          try {
+              const result = await QueueService.completeVisit(patient.publicId);
 
-      Toast.success(
-        `Consultation completed for ${currentActiveItem?.studentName || 'Student'} (${currentActiveItem.queueNumber})`
-      );
+              if (!result.success) {
+                  Toast.warning(result.message);
+                  return;
+              }
 
-      refreshQueue();
-    });
+              Toast.success(
+                  `Consultation completed for ${patient.studentName || 'Student'} (${patient.queueNumber})`
+              );
+
+              // Clear the active patient after backend confirmation.
+              currentActiveItem = null;
+
+              updateCallerUI();
+
+              await refreshQueue();
+
+          } finally {
+              updateCallerUI();
+          }
+      });
   }
 
   // Mark active patient as No Show
@@ -205,57 +243,96 @@ function initControls() {
 }
 
 async function refreshQueue() {
-  const queue = await QueueService.getQueue();
+    const queue = await QueueService.getQueue();
 
-  // Find active caller item
-  currentActiveItem = queue.find(q => q.status === APP_CONFIG.QUEUE_STATUS.IN_PROGRESS) ||
-                      queue.find(q => q.status === APP_CONFIG.QUEUE_STATUS.CALLED) ||
-                      null;
+    // Count waiting
+    const waitingCount = queue.filter(q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING).length;
+    const countBadge = document.getElementById('qm-waiting-count-badge');
 
-  updateCallerUI();
+    if (countBadge) {
+        countBadge.innerHTML = `<strong>${waitingCount}</strong> patient${waitingCount === 1 ? '' : 's'} waiting in lobby`;
+    }
 
-  // Count waiting
-  const waitingCount = queue.filter(q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING).length;
-  const countBadge = document.getElementById('qm-waiting-count-badge');
-  if (countBadge) {
-    countBadge.innerHTML = `<strong>${waitingCount}</strong> patient${waitingCount === 1 ? '' : 's'} waiting in lobby`;
-  }
-
-  // Render Table
-  renderQueueTable(queue);
-  AdminSidebar.render();
+    // Render Table
+    renderQueueTable(queue);
+    AdminSidebar.render();
 }
 
+async function loadActivePatient() {
+    try {
+        currentActiveItem = await QueueService.getActivePatient();
+        updateCallerUI();
+    } catch (err) {
+        console.error('[QueueManagement] Failed to load active patient:', err);
+        currentActiveItem = null;
+        updateCallerUI();
+    }
+}
+
+
 function updateCallerUI() {
-  const elNum = document.getElementById('qm-ticket-number');
-  const elName = document.getElementById('qm-patient-name');
-  const elRoom = document.getElementById('qm-clinic-room');
-  const btnStart = document.getElementById('qm-btn-start-consult');
-  const btnComplete = document.getElementById('qm-btn-complete');
-  const btnNoShow = document.getElementById('qm-btn-noshow');
+    const elNum = document.getElementById('qm-ticket-number');
+    const elName = document.getElementById('qm-patient-name');
+    const elRoom = document.getElementById('qm-clinic-room');
 
-  if (!currentActiveItem) {
-    if (elNum) elNum.textContent = '---';
-    if (elName) elName.textContent = 'No patient currently called';
-    if (elRoom) elRoom.textContent = 'Consulting Room 2  -  General Outpatient Clinic';
-    if (btnStart) btnStart.disabled = true;
-    if (btnComplete) btnComplete.disabled = true;
-    if (btnNoShow) btnNoShow.disabled = true;
-  } else {
-    if (elNum) elNum.textContent = currentActiveItem.queueNumber;
-    if (elName) elName.textContent = `${currentActiveItem?.studentName || 'Student'} (${currentActiveItem.matricNo})`;
-    if (elRoom) elRoom.textContent = `${currentActiveItem.room || 'Room 2'}  -  ${currentActiveItem.serviceName}  -  Status: ${currentActiveItem.status}`;
+    const btnCallNext = document.getElementById('qm-btn-call-next');
+    const btnStart = document.getElementById('qm-btn-start-consult');
+    const btnComplete = document.getElementById('qm-btn-complete');
+    const btnNoShow = document.getElementById('qm-btn-noshow');
 
+    if (!currentActiveItem) {
+        if (elNum) elNum.textContent = '---';
+        if (elName) elName.textContent = 'No patient currently called';
+        if (elRoom) elRoom.textContent = 'Consulting Room 2 - General Outpatient Clinic';
+
+        if (btnCallNext) btnCallNext.disabled = false;
+        if (btnStart) btnStart.disabled = true;
+        if (btnComplete) btnComplete.disabled = true;
+        if (btnNoShow) btnNoShow.disabled = true;
+
+        return;
+    }
+
+    const isCalled = currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.CALLED;
+    const isInProgress = currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.IN_PROGRESS;
+
+    if (elNum) {
+        elNum.textContent = currentActiveItem.queueNumber || '---';
+    }
+
+    if (elName) {
+        elName.textContent = `${currentActiveItem.studentName || 'Student'} (${currentActiveItem.matricNo || 'Not available'})`;
+    }
+
+    if (elRoom) {
+        const heading = isCalled
+            ? 'Patient Called'
+            : isInProgress
+                ? 'Active Patient In Room'
+                : 'Active Patient';
+
+        elRoom.textContent = `${currentActiveItem.room || 'Room 2'} - ${currentActiveItem.serviceName || 'General Outpatient Clinic'} - ${heading}`;
+    }
+
+    // Prevent calling another patient while one is active.
+    if (btnCallNext) {
+        btnCallNext.disabled = true;
+    }
+
+    // Start is only available after the patient has been called.
     if (btnStart) {
-      btnStart.disabled = (currentActiveItem.status === APP_CONFIG.QUEUE_STATUS.IN_PROGRESS);
+        btnStart.disabled = !isCalled;
     }
+
+    // Complete is only available during consultation.
     if (btnComplete) {
-      btnComplete.disabled = false;
+        btnComplete.disabled = !isInProgress;
     }
+
+    // No Show is only available before consultation starts.
     if (btnNoShow) {
-      btnNoShow.disabled = false;
+        btnNoShow.disabled = !isCalled;
     }
-  }
 }
 
 function renderQueueTable(queue) {
