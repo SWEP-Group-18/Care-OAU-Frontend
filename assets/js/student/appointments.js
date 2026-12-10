@@ -82,6 +82,10 @@ function handleAppointmentUpdated(data) {
         case 'completed':
             Toast.success('Your appointment has been completed!');
             break;
+        
+        case 'no_show':
+            Toast.warning('You have been marked as No Show for this appointment.');
+            break;
     }
 
     loadAppointments();
@@ -296,8 +300,7 @@ async function loadAppointments() {
         <div class="appointment-list-actions">
             <button class="btn btn-outline-navy" onclick="viewAppointmentDetails('${apt.id}')">View details</button>
 
-            ${apt.queueNumber && apt.status !== 'Completed' ? '<a href="queue-tracking.html" class="btn btn-teal">Track Queue</a>' : ''}
-
+            ${apt.queueNumber && !['Completed', 'No Show'].includes(apt.status) ? '<a href="queue-tracking.html" class="btn btn-teal">Track Queue</a>' : ''}
             ${canCancel ? '<button class="btn btn-ghost text-danger" onclick="cancelAppointmentRequest(\'' + apt.id + '\')">Cancel appointment</button>' : ''}
         </div>
         </article>`;

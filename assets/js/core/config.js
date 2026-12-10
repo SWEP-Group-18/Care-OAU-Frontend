@@ -113,7 +113,8 @@ export const APP_CONFIG = {
     CHECKED_IN: 'Checked In',
     IN_CONSULTATION: 'In Consultation',
     COMPLETED: 'Completed',
-    CANCELLED: 'Cancelled'
+    CANCELLED: 'Cancelled',
+    NO_SHOW: 'No Show'
   },
 
   // Queue Status Definitions
