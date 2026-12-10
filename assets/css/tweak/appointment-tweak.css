@@ -1,4 +1,3 @@
-
 /* =========================================
    CARE-OAU APPOINTMENT MANAGEMENT
 ========================================= */
@@ -348,7 +347,7 @@ body {
 }
 
 /* Primary Appointment Action Buttons */
-.appointment-card-actions > .btn {
+.appointment-card-actions > .appointment-action-btn {
     flex: 0 0 97px;
     width: 97px;
     min-width: 97px;
@@ -358,54 +357,65 @@ body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    font-family: inherit;
     font-size: 11px;
+    font-weight: 700;
     line-height: 1;
     white-space: nowrap;
+    border: none !important;
+    border-color: transparent !important;
+    outline: none;
+    border-radius: 6px;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+/* Remove inherited blue borders and outlines */
+.appointment-card-actions > .appointment-action-btn:hover,
+.appointment-card-actions > .appointment-action-btn:focus,
+.appointment-card-actions > .appointment-action-btn:active {
+    border: none !important;
+    border-color: transparent !important;
+}
+
+/* Accessible keyboard focus */
+.appointment-card-actions > .appointment-action-btn:focus-visible {
+    outline: 2px solid #0F766E !important;
+    outline-offset: 2px;
 }
 
 /* Approve button */
-.appointment-card-actions .btn-approve {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    background: linear-gradient(135deg, #047857 0%, #065F46 100%) !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 5px !important;
-    box-shadow: 0 2px 6px rgba(6, 95, 70, 0.2);
-    transition: all 0.15s ease;
+.appointment-card-actions .appointment-action-btn-approve {
+    background: #047857;
+    color: #FFFFFF;
 }
 
-.appointment-card-actions .btn-approve:hover {
-    background: #065F46 !important;
+.appointment-card-actions .appointment-action-btn-approve:hover {
+    background: #065F46;
+    box-shadow: 0 2px 6px rgba(6, 95, 70, 0.18);
     transform: translateY(-1px);
 }
 
 /* Check-in */
-.appointment-card-actions .btn-teal {
-    background: #0F766E !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 5px !important;
-    box-shadow: 0 2px 6px rgba(15, 118, 110, 0.2);
+.appointment-card-actions .appointment-action-btn-check-in {
+    background: #0F766E;
+    color: #FFFFFF;
 }
 
-.appointment-card-actions .btn-teal:hover {
-    background: #115E59 !important;
+.appointment-card-actions .appointment-action-btn-check-in:hover {
+    background: #115E59;
+    box-shadow: 0 2px 6px rgba(15, 118, 110, 0.18);
+    transform: translateY(-1px);
 }
 
-/* Complete */
-.appointment-card-actions .btn-navy {
-    background: linear-gradient(135deg, #0F766E 0%, #115E59 100%) !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 5px !important;
-    box-shadow: 0 2px 6px rgba(15, 118, 110, 0.2);
-}
-
-.appointment-card-actions .btn-navy:hover {
-    background: #115E59 !important;
+/* Disabled / Loading */
+.appointment-card-actions > .appointment-action-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
 }
 
 .appointment-card-status,
@@ -828,7 +838,7 @@ body {
         gap: 10px;
     }
 
-    .appointment-card-actions > button {
+    .appointment-card-actions > .appointment-action-btn {
         padding: 6px 8px;
         font-size: 9px;
     }
@@ -918,4 +928,16 @@ body {
         flex: 1 1 0;
         max-width: 100%;
     }
+}
+
+/* =========================================
+   APPOINTMENT ACTION PROCESSING
+========================================= */
+
+.appointment-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+    box-shadow: none;
+    transform: none;
 }

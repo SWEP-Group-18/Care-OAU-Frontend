@@ -21,6 +21,7 @@ let searchQuery = '';
 
 let adminAppointments = [];
 let pendingCancellationUpdateIds = new Set();
+let processingAppointmentActions = new Set();
 
 document.addEventListener('DOMContentLoaded', () => {
   if (!Navigation.requireAuth('admin')) return;
@@ -229,17 +230,13 @@ function getAppointmentDateKey(date) {
 }
 
 function getAppointmentDateLabel(date) {
-  const today = Utils.getTodayDateString();
-  const dateKey = getAppointmentDateKey(date);
+  const appointmentDate = new Date(`${date}T00:00:00`);
 
-  if (dateKey === today) {
-    return `Today · ${Utils.formatDate(date)}`;
-  }
-
-  return new Date(`${dateKey}T00:00:00`).toLocaleDateString('en-US', {
+  return appointmentDate.toLocaleDateString('en-GB', {
     weekday: 'long',
+    day: 'numeric',
     month: 'long',
-    day: 'numeric'
+    year: 'numeric'
   });
 }
 
@@ -286,24 +283,27 @@ function updateAppointmentInState(id, updates) {
 
 function renderAppointmentActions(apt, status) {
   const id = escape(apt.id);
+  const isProcessing = processingAppointmentActions.has(String(apt.id));
 
   let primaryAction = '';
 
   if (status === 'Pending') {
     primaryAction = `
-      <button type="button" class="btn btn-approve btn-sm"
-        data-action="approve" data-id="${id}">
+      <button type="button" class="appointment-action-btn appointment-action-btn-approve"
+        data-action="approve" data-id="${id}"
+        ${isProcessing ? 'disabled' : ''}>
         Approve
       </button>
     `;
   } else if (status === 'Approved') {
     primaryAction = `
-      <button type="button" class="btn btn-teal btn-sm"
-        data-action="check-in" data-id="${id}">
+      <button type="button" class="appointment-action-btn appointment-action-btn-check-in"
+        data-action="check-in" data-id="${id}"
+        ${isProcessing ? 'disabled' : ''}>
         Check In
       </button>
     `;
-  } 
+  }
 
   let menuActions = '';
 
@@ -547,7 +547,7 @@ function initializeSocketListeners() {
     if (!existingAppointment) {
       if (
         updatedStatus === 'Cancelled' &&
-        appointment.cancellationSource === 'student'
+        String(appointment.cancellationSource || '').toLowerCase() === 'student'
       ) {
         pendingCancellationUpdateIds.add(appointmentId);
       }
@@ -556,13 +556,9 @@ function initializeSocketListeners() {
       return;
     }
 
-    const isCancellation = updatedStatus === 'Cancelled';
-
-    const cancellationSource = appointment.cancellationSource;
-
     const isStudentCancellation =
-      isCancellation &&
-      String(cancellationSource).toLowerCase() === 'student';
+      updatedStatus === 'Cancelled' &&
+      String(appointment.cancellationSource || '').toLowerCase() === 'student';
 
     if (isStudentCancellation) {
       pendingCancellationUpdateIds.add(appointmentId);
@@ -584,7 +580,7 @@ function initializeSocketListeners() {
       cancellationReason:
         appointment.cancellationReason ?? existingAppointment.cancellationReason,
 
-      cancellationSource,
+      cancellationSource: appointment.cancellationSource,
 
       cancelledAt: cancellationTimestamp,
 
@@ -655,19 +651,27 @@ async function loadAppointments() {
     );
 
     adminAppointments = appointments.map(apt => {
-      const previousAppointment = previousAppointments.get(String(apt.id));
+      const appointmentId = String(apt.id);
+      const previousAppointment = previousAppointments.get(appointmentId);
 
       const isCancelled =
         getAppointmentStatus(apt.status) === 'Cancelled';
 
+      const isStudentCancellation =
+        String(apt.cancellationSource || '').toLowerCase() === 'student';
+
       const hasUnreadUpdate =
-        unreadUpdateIds.has(String(apt.id)) && isCancelled;
+        isCancelled &&
+        (
+          unreadUpdateIds.has(appointmentId) ||
+          isStudentCancellation
+        );
 
       return {
         ...apt,
 
-        // Keep existing new bookings in their section regardless of status.
-        isNew: newAppointmentIds.has(String(apt.id)),
+        // Preserve the original NEW marker, including on cancellation updates.
+        isNew: newAppointmentIds.has(appointmentId),
 
         hasUnreadUpdate,
 
@@ -777,28 +781,73 @@ function renderAppointments() {
     return;
   }
 
-  // Separate cancellation updates.
+  // Separate student cancellation updates only.
   const appointmentUpdates = filtered.filter(apt =>
     apt.hasUnreadUpdate &&
-    getAppointmentStatus(apt.status) === 'Cancelled'
+    getAppointmentStatus(apt.status) === 'Cancelled' &&
+    String(apt.cancellationSource || '').toLowerCase() === 'student'
   );
 
-  // Keep all new bookings in their section regardless of appointment status.
-  const newAppointments = filtered.filter(apt => apt.isNew);
+  // Track update IDs to prevent the same appointment appearing twice.
+  const appointmentUpdateIds = new Set(
+    appointmentUpdates.map(apt => String(apt.id))
+  );
+
+  // Keep new bookings out of Appointment Updates.
+  // The original isNew flag remains intact for the New badge.
+  const newAppointments = filtered.filter(apt =>
+    apt.isNew &&
+    !appointmentUpdateIds.has(String(apt.id))
+  );
 
   // Keep updates and new bookings out of the normal date groups.
+  const excludedAppointmentIds = new Set([
+    ...appointmentUpdateIds,
+    ...newAppointments.map(apt => String(apt.id))
+  ]);
+
   const regularAppointments = filtered.filter(apt =>
-    !appointmentUpdates.includes(apt) &&
-    !newAppointments.includes(apt)
+    !excludedAppointmentIds.has(String(apt.id))
   );
 
   const today = Utils.getTodayDateString();
+
+  // Get the date an update was received using the clinic's local timezone.
+  const getUpdateDateKey = (timestamp) => {
+    if (!timestamp) return 'unknown';
+
+    const value = String(timestamp);
+
+    // Preserve date-only values without timezone conversion.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return value;
+    }
+
+    const parsedDate = new Date(value);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return 'unknown';
+    }
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Lagos',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(parsedDate);
+
+    const dateParts = Object.fromEntries(
+      parts.map(part => [part.type, part.value])
+    );
+
+    return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+  };
 
   // Group new bookings by their appointment date.
   const newAppointmentsByDate = new Map();
 
   newAppointments.forEach(apt => {
-    const dateKey = getAppointmentDateKey(apt.appointmentDate);
+    const dateKey = getAppointmentDateKey(apt.appointmentDate) || 'unknown';
 
     if (!newAppointmentsByDate.has(dateKey)) {
       newAppointmentsByDate.set(dateKey, []);
@@ -816,6 +865,8 @@ function renderAppointments() {
 
   regularAppointments.forEach(apt => {
     const dateKey = getAppointmentDateKey(apt.appointmentDate);
+
+    if (!dateKey) return;
 
     if (dateKey === today) {
       groups.today.push(apt);
@@ -846,14 +897,11 @@ function renderAppointments() {
   groups.upcoming.forEach(sortByTime);
   groups.past.forEach(sortByTime);
 
-  // Group cancellation updates by the date they were received.
+  // Group cancellation updates by their scheduled appointment date.
   const appointmentUpdatesByDate = new Map();
 
   appointmentUpdates.forEach(apt => {
-    const updateDate = apt.cancelledAt || apt.updatedAt;
-    const dateKey = updateDate
-      ? getAppointmentDateKey(updateDate)
-      : 'unknown';
+    const dateKey = getAppointmentDateKey(apt.appointmentDate) || 'unknown';
 
     if (!appointmentUpdatesByDate.has(dateKey)) {
       appointmentUpdatesByDate.set(dateKey, []);
@@ -861,6 +909,9 @@ function renderAppointments() {
 
     appointmentUpdatesByDate.get(dateKey).push(apt);
   });
+
+  // Sort cancellation updates within each date by appointment time.
+  appointmentUpdatesByDate.forEach(sortByTime);
 
   // Render cancellation updates with a separate heading for each date.
   const appointmentUpdatesSection = Array.from(appointmentUpdatesByDate.entries())
@@ -870,23 +921,42 @@ function renderAppointments() {
 
       return dateB.localeCompare(dateA);
     })
-    .map(([date, dateItems]) => `
-      <section class="appointment-period-group appointment-updates-section">
+    .map(([date, dateItems]) => {
+      let heading = 'Appointment Updates';
 
-        <div class="appointment-date-heading">
-          <h3>Appointment Updates · ${date === 'unknown' ? 'Date unavailable' : escape(getAppointmentDateLabel(date))}</h3>
-          <span>
-            ${dateItems.length}
-            ${dateItems.length === 1 ? 'appointment update' : 'appointment updates'}
-          </span>
-        </div>
+      if (date === today) {
+        const shortDate = new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        });
 
-        <div class="appointment-date-cards">
-          ${dateItems.map(renderAppointmentCard).join('')}
-        </div>
+        heading += ` · Today · ${shortDate}`;
+      } else if (date === 'unknown') {
+        heading += ' · Date unavailable';
+      } else {
+        heading += ` · ${getAppointmentDateLabel(date)}`;
+      }
 
-      </section>
-    `).join('');
+      return `
+        <section class="appointment-period-group appointment-updates-section">
+
+          <div class="appointment-date-heading">
+            <h3>${escape(heading)}</h3>
+            <span>
+              ${dateItems.length}
+              ${dateItems.length === 1 ? 'appointment update' : 'appointment updates'}
+            </span>
+          </div>
+
+          <div class="appointment-date-cards">
+            ${dateItems.map(renderAppointmentCard).join('')}
+          </div>
+
+        </section>
+      `;
+    }).join('');
 
   // Render new bookings, with a separate heading for each date.
   const newAppointmentsSection = Array.from(newAppointmentsByDate.entries())
@@ -895,7 +965,7 @@ function renderAppointments() {
       <section class="appointment-period-group">
 
         <div class="appointment-date-heading">
-          <h3>New Bookings · ${escape(getAppointmentDateLabel(date))}</h3>
+          <h3>New Bookings · ${date === 'unknown' ? 'Date unavailable' : escape(getAppointmentDateLabel(date))}</h3>
           <span>${dateItems.length} ${dateItems.length === 1 ? 'new appointment' : 'new appointments'}</span>
         </div>
 
@@ -948,8 +1018,8 @@ function renderAppointments() {
 
   // Render all sections in order.
   container.innerHTML = `
-    ${appointmentUpdatesSection}
     ${newAppointmentsSection}
+    ${appointmentUpdatesSection}
     ${todaySection}
     ${renderDateGroups(groups.upcoming, 'upcoming')}
     ${renderDateGroups(groups.past, 'past')}
@@ -960,21 +1030,37 @@ function renderAppointments() {
 // Clinical Action Handlers
 // ---------------------------------------------------------------------------
 window.adminApprove = async (id) => {
-  const res = await AppointmentService.approveAppointment(id);
+  const appointmentId = String(id);
 
-  if (!res.success) {
-    Toast.error(res.message || 'Unable to approve appointment.');
-    return;
+  // Prevent duplicate approval requests.
+  if (processingAppointmentActions.has(appointmentId)) return;
+
+  processingAppointmentActions.add(appointmentId);
+  renderAppointments();
+
+  try {
+    const res = await AppointmentService.approveAppointment(id);
+
+    if (!res.success) {
+      Toast.error(res.message || 'Unable to approve appointment.');
+      return;
+    }
+
+    updateAppointmentInState(id, {
+      status: 'Approved',
+      approvedAt: new Date().toISOString()
+    });
+
+    Toast.success('Appointment approved. Patient is now eligible for on-site check-in.');
+
+    AdminSidebar.render();
+  } catch (error) {
+    console.error('[Appointments] Approval failed:', error);
+    Toast.error('Unable to approve appointment. Please try again.');
+  } finally {
+    processingAppointmentActions.delete(appointmentId);
+    renderAppointments();
   }
-
-  updateAppointmentInState(id, {
-    status: 'Approved',
-    approvedAt: new Date().toISOString()
-  });
-
-  Toast.success('Appointment approved. Patient is now eligible for on-site check-in.');
-
-  AdminSidebar.render();
 };
 
 window.adminReject = (id) => {
@@ -1012,22 +1098,38 @@ window.adminReject = (id) => {
 };
 
 window.adminCheckIn = async (id) => {
-  const res = await AppointmentService.checkInPatient(id);
+  const appointmentId = String(id);
 
-  if (!res.success) {
-    Toast.error(res.message || 'Unable to check in patient.');
-    return;
+  // Prevent duplicate check-in requests.
+  if (processingAppointmentActions.has(appointmentId)) return;
+
+  processingAppointmentActions.add(appointmentId);
+  renderAppointments();
+
+  try {
+    const res = await AppointmentService.checkInPatient(id);
+
+    if (!res.success) {
+      Toast.error(res.message || 'Unable to check in patient.');
+      return;
+    }
+
+    updateAppointmentInState(id, {
+      status: 'Checked In',
+      queueNumber: res.queueNumber,
+      checkedInAt: new Date().toISOString()
+    });
+
+    Toast.success(`Patient ${res.queueItem.patientName} checked in! Queue Ticket ${res.queueNumber} issued.`);
+
+    AdminSidebar.render();
+  } catch (error) {
+    console.error('[Appointments] Check-in failed:', error);
+    Toast.error('Unable to check in patient. Please try again.');
+  } finally {
+    processingAppointmentActions.delete(appointmentId);
+    renderAppointments();
   }
-
-  updateAppointmentInState(id, {
-    status: 'Checked In',
-    queueNumber: res.queueNumber,
-    checkedInAt: new Date().toISOString()
-  });
-
-  Toast.success(`Patient ${res.queueItem.patientName} checked in! Queue Ticket ${res.queueNumber} issued.`);
-
-  AdminSidebar.render();
 };
 
 window.adminReschedule = async (id, currentDate, currentTime) => {
