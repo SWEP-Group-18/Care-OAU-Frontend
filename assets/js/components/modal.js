@@ -62,17 +62,19 @@ export const Modal = {
   },
 
   /**
-   * Helper to show a generic confirmation dialog
-   */
+ * Helper to show a generic confirmation dialog
+ */
   confirm({
     title = 'Confirm Action',
     message = 'Are you sure you want to proceed?',
     confirmText = 'Confirm',
     cancelText = 'Cancel',
     confirmClass = 'btn-teal',
-    onConfirm = () => {}
+    onConfirm = () => {},
+    onAfterClose = () => {}
   }) {
     let confirmModal = document.getElementById('global-confirm-modal');
+
     if (!confirmModal) {
       confirmModal = document.createElement('div');
       confirmModal.id = 'global-confirm-modal';
@@ -97,12 +99,39 @@ export const Modal = {
     `;
 
     const confirmBtn = confirmModal.querySelector('#confirm-modal-action-btn');
+
     confirmBtn.onclick = async () => {
+      if (confirmBtn.disabled) return;
+
       confirmBtn.disabled = true;
+
       try {
-        const result = typeof onConfirm === 'function' ? await onConfirm() : undefined;
-        if (result !== false) this.close(confirmModal);
-      } finally { confirmBtn.disabled = false; }
+        const result = typeof onConfirm === 'function'
+          ? await onConfirm()
+          : undefined;
+
+        if (result !== false) {
+          this.close(confirmModal);
+
+          // Wait for the modal's closing transition to finish.
+          const animations = confirmModal.getAnimations({ subtree: true });
+          
+          await Promise.all(
+              animations.map(animation =>
+                  animation.finished.catch(() => {})
+              )
+          );
+
+          // Run queue updates and FLIP animations only after closing.
+          if (typeof onAfterClose === 'function') {
+            await onAfterClose();
+          }
+        }
+      } catch (error) {
+        console.error('Confirmation action failed:', error);
+      } finally {
+        confirmBtn.disabled = false;
+      }
     };
 
     this.open(confirmModal);

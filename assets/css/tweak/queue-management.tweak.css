@@ -570,3 +570,273 @@ body{
         transition: none;
     }
 }
+
+
+.queue-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.queue-action-btn {
+    height: 34px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 9px;
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+}
+
+.queue-action-btn:focus-visible {
+    outline: 2px solid #E9B13A;
+    outline-offset: 2px;
+}
+
+/* Cancel */
+.queue-action-cancel {
+    background: #E8ECF5;
+    color: #3B4766;
+}
+
+.queue-action-cancel:hover:not(:disabled) {
+    background: #DDE3F0;
+}
+
+.queue-action-cancel:active:not(:disabled) {
+    background: #D0D8EA;
+}
+
+/* Mark No Show */
+.queue-action-no-show {
+    background: #FDF2F2;
+    color: #962224;
+}
+
+.queue-action-no-show:hover:not(:disabled) {
+    background: #FBE4E4;
+}
+
+.queue-action-no-show:active:not(:disabled) {
+    background: #F7D3D3;
+}
+
+/* Disabled */
+.queue-action-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* =========================================
+   QUEUE CANCELLATION MODAL
+========================================= */
+
+#global-confirm-modal .queue-cancel-content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+/* Warning message */
+#global-confirm-modal .queue-cancel-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 10px;
+    background: #FEF2F2;
+    color: #962224;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#global-confirm-modal .queue-cancel-warning svg {
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+/* Patient summary */
+#global-confirm-modal .queue-cancel-patient {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+/* Ticket number — exact general queue ticket style */
+#global-confirm-modal .queue-cancel-ticket {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 78px;
+    min-width: 78px;
+    min-height: 34px;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0 8px;
+    border: none;
+    border-radius: 5px;
+    background: #E2F5ED;
+    color: #0E7A56;
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* Student details */
+#global-confirm-modal .queue-cancel-patient-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+#global-confirm-modal .queue-cancel-patient-info strong {
+    overflow: hidden;
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#global-confirm-modal .queue-cancel-patient-info span {
+    overflow: hidden;
+    color: var(--text-secondary, #64748B);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Status badge container */
+#global-confirm-modal .queue-cancel-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+/* Exact general queue badge dimensions */
+#global-confirm-modal .queue-cancel-status .badge,
+#global-confirm-modal .queue-cancel-status [class*="badge-"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 100px;
+    width: 100px;
+    min-width: 100px;
+    max-width: 100px;
+    height: 26px;
+    margin: 0;
+    padding: 0 8px !important;
+    border: none !important;
+    border-radius: 5px !important;
+    box-shadow: none !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    line-height: 1;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+/* =========================================
+   CANCELLATION MODAL — QUEUE STATUS COLORS
+   Match the latest general queue table
+========================================= */
+
+#global-confirm-modal .queue-cancel-status[data-status="waiting"] .badge,
+#global-confirm-modal .queue-cancel-status[data-status="waiting"] [class*="badge-"] {
+    background: #FEF3C7 !important;
+    background-color: #FEF3C7 !important;
+    color: #92400E !important;
+}
+
+/* Called — latest teal appearance */
+#global-confirm-modal .queue-cancel-status[data-status="called"] .badge,
+#global-confirm-modal .queue-cancel-status[data-status="called"] [class*="badge-"] {
+    background: #F0FDFA !important;
+    background-color: #F0FDFA !important;
+    color: #0F766E !important;
+}
+
+/* Cancellation reason */
+#global-confirm-modal .queue-cancel-form {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+#global-confirm-modal .queue-cancel-label {
+    color: var(--navy);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+#global-confirm-modal .queue-cancel-label span {
+    color: #DC2626;
+}
+
+#global-confirm-modal .queue-cancel-textarea {
+    width: 100%;
+    min-height: 85px;
+    box-sizing: border-box;
+    resize: vertical;
+    padding: 11px 12px;
+    border: 1px solid #CBD5E1;
+    border-radius: 9px;
+    background: #FFFFFF;
+    color: var(--navy);
+    font-family: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#global-confirm-modal .queue-cancel-textarea:focus {
+    outline: none;
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px rgba(11, 114, 133, 0.1);
+}
+
+#global-confirm-modal .queue-cancel-helper {
+    color: #64748B;
+    font-size: 11px;
+}
+
+/* Confirmation loading spinner */
+#global-confirm-modal .queue-cancel-spinner {
+    display: inline-block;
+    width: 13px;
+    height: 13px;
+    margin-right: 7px;
+    border: 2px solid rgba(255, 255, 255, 0.4);
+    border-top-color: #FFFFFF;
+    border-radius: 50%;
+    vertical-align: middle;
+    animation: queueCancelSpin 0.7s linear infinite;
+}
+
+@keyframes queueCancelSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Mobile modal layout */
+@media (max-width: 480px) {
+    #global-confirm-modal .queue-cancel-patient {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    #global-confirm-modal .queue-cancel-patient-info {
+        flex-basis: calc(100% - 100px);
+    }
+
+    #global-confirm-modal .queue-cancel-status {
+        margin-left: auto;
+    }
+}

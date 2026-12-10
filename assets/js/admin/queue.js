@@ -26,6 +26,8 @@ let shouldAnimateQueueMovement = false;
 let recentlyCompletedQueueId = null;
 let completedQueueTimer = null;
 
+let suppressQueueSocketRefresh = false;
+
 document.addEventListener('DOMContentLoaded', () => {
   if (!Navigation.requireAuth('admin')) return;
 
@@ -56,6 +58,9 @@ function showQueueLoader() {
 
 function handleQueueChange(data) {
     if (!data?.queue) return;
+
+    // The pending action already schedules its own queue refresh.
+    if (suppressQueueSocketRefresh) return;
 
     shouldAnimateQueueMovement = true;
 
@@ -105,6 +110,11 @@ function initControls() {
 
             if (action && action.dataset.queueAction === 'no-show') {
                 window.qmMarkNoShowDirect(action.dataset.queueId);
+            }
+
+            if (action && action.dataset.queueAction === 'cancel') {
+                window.qmCancelQueueDirect(action.dataset.queueId);
+                return;
             }
         });
     }
@@ -258,6 +268,12 @@ function initControls() {
             if (!currentActiveItem) return;
 
             const patient = currentActiveItem;
+            const patientId = String(patient.publicId || patient.id || '');
+
+            if (!patientId) {
+                Toast.error('Unable to identify this queue patient.');
+                return;
+            }
 
             Modal.confirm({
                 title: 'Mark No Show?',
@@ -266,25 +282,40 @@ function initControls() {
                 confirmClass: 'btn-danger',
 
                 onConfirm: async () => {
-                    const result = await QueueService.markNoShow(
-                        patient.publicId || patient.id
-                    );
+                    suppressQueueSocketRefresh = true;
+
+                    const result = await QueueService.markNoShow(patientId);
 
                     if (!result.success) {
+                        suppressQueueSocketRefresh = false;
                         Toast.warning(result.message);
                         return false;
                     }
-
-                    currentActiveItem = null;
-                    updateCallerUI();
 
                     Toast.warning(
                         `${patient.studentName || 'Student'} marked as No Show.`
                     );
 
-                    await refreshQueue();
-
                     return true;
+                },
+
+                onAfterClose: async () => {
+                    if (completedQueueTimer) {
+                        clearTimeout(completedQueueTimer);
+                        completedQueueTimer = null;
+                    }
+
+                    updateQueueRowStatus(
+                        patientId,
+                        APP_CONFIG.QUEUE_STATUS.NO_SHOW
+                    );
+
+                    currentActiveItem = null;
+                    updateCallerUI();
+
+                    await loadActivePatient();
+
+                    scheduleQueueHistoryMove(patientId);
                 }
             });
         });
@@ -296,6 +327,90 @@ function initControls() {
         btnEmergency.disabled = true;
         btnEmergency.title = 'Emergency dispatch is not available yet.';
     }
+}
+
+function updateQueueRowStatus(patientId, status) {
+    const queueList = document.getElementById('queue-list');
+
+    if (!queueList) return;
+
+    const row = [...queueList.querySelectorAll('.queue-item[data-queue-id]')]
+        .find(item => item.dataset.queueId === String(patientId));
+
+    if (!row) return;
+
+    const normalizedStatus = String(status).toLowerCase()
+        .replace(/\s+/g, '-');
+
+    row.dataset.status = normalizedStatus;
+
+    const statusElement = row.querySelector('.queue-status');
+
+    if (statusElement) {
+        statusElement.innerHTML = Utils.getStatusBadge(status);
+    }
+
+    row.classList.add('queue-item-finished');
+
+    const actions = row.querySelector('.queue-item-actions');
+
+    if (actions) {
+        actions.innerHTML = `
+            <span class="queue-no-actions">No further actions</span>
+        `;
+    }
+}
+
+function scheduleQueueHistoryMove(patientId) {
+    if (completedQueueTimer) {
+        clearTimeout(completedQueueTimer);
+        completedQueueTimer = null;
+    }
+
+    completedQueueTimer = setTimeout(async () => {
+        completedQueueTimer = null;
+
+        // Bring the affected patient into view before the animation.
+        scrollQueueItemIntoView(patientId);
+
+        // Allow scrolling to settle.
+        await new Promise(resolve => setTimeout(resolve, 400));
+
+        recentlyCompletedQueueId = null;
+        shouldAnimateQueueMovement = true;
+
+        await refreshQueue();
+        await loadActivePatient();
+
+        suppressQueueSocketRefresh = false;
+    }, 2000);
+}
+
+function scrollQueueItemIntoView(patientId) {
+    const queueList = document.getElementById('queue-list');
+    if (!queueList) return;
+
+    const row = [...queueList.querySelectorAll('.queue-item[data-queue-id]')]
+        .find(item => item.dataset.queueId === String(patientId));
+
+    if (!row) return;
+
+    const rect = row.getBoundingClientRect();
+    const viewportHeight = window.innerHeight;
+
+    // Don't move the page if the patient is already fully visible.
+    if (rect.top >= 0 && rect.bottom <= viewportHeight) {
+        return;
+    }
+
+    // Only scroll when the patient is outside the visible viewport.
+    const targetPosition = viewportHeight * 0.35;
+    const scrollAmount = rect.top - targetPosition;
+
+    window.scrollBy({
+        top: scrollAmount,
+        behavior: 'smooth'
+    });
 }
 
 async function refreshQueue() {
@@ -630,7 +745,7 @@ function renderQueueTable(queue, { animate = false } = {}) {
         const aId = getQueueId(a);
         const bId = getQueueId(b);
 
-        // Keep the recently completed patient at the top for 2 seconds.
+        // Keep the recently finished patient at the top for 2 seconds.
         if (recentlyCompletedQueueId && aId === recentlyCompletedQueueId) {
             return -1;
         }
@@ -695,7 +810,11 @@ function renderQueueTable(queue, { animate = false } = {}) {
             'cancelled'
         ].includes(item.status);
 
-        const canMarkNoShow = isCalled || isWaiting;
+        const canCancel = isCalled || isWaiting;
+
+        // Show No Show for Waiting and Called, but enable only when Called.
+        const showMarkNoShow = isCalled || isWaiting;
+        const canMarkNoShow = isCalled;
 
         const studentName = Utils.escapeHtml(
             item.studentName || item.patientName || 'Student'
@@ -782,25 +901,31 @@ function renderQueueTable(queue, { animate = false } = {}) {
                             isFinished
                                 ? `<span class="queue-no-actions">No further actions</span>`
                                 : `
-                                    <button
-                                        type="button"
-                                        class="btn btn-outline-danger btn-sm queue-action-cancel"
-                                        data-queue-action="cancel"
-                                        data-queue-id="${safeId}"
-                                        disabled
-                                        title="Queue cancellation is not available yet"
-                                    >
-                                        Cancel
-                                    </button>
-
                                     ${
-                                        canMarkNoShow
+                                        canCancel
                                             ? `
                                                 <button
                                                     type="button"
-                                                    class="btn btn-outline-danger btn-sm"
+                                                    class="queue-action-btn queue-action-cancel"
+                                                    data-queue-action="cancel"
+                                                    data-queue-id="${safeId}"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            `
+                                            : ''
+                                    }
+
+                                    ${
+                                        showMarkNoShow
+                                            ? `
+                                                <button
+                                                    type="button"
+                                                    class="queue-action-btn queue-action-no-show"
                                                     data-queue-action="no-show"
                                                     data-queue-id="${safeId}"
+                                                    ${!canMarkNoShow ? 'disabled' : ''}
+                                                    ${!canMarkNoShow ? 'title="Patient must be called first"' : ''}
                                                 >
                                                     Mark No Show
                                                 </button>
@@ -844,20 +969,19 @@ window.qmMarkNoShowDirect = async (id) => {
     const queue = await QueueService.getQueue();
 
     const patient = queue.find(q =>
-        q.id === id || q.publicId === id
+        String(q.id) === String(id) ||
+        String(q.publicId) === String(id)
     );
 
-    const canMarkNoShow = [
-        APP_CONFIG.QUEUE_STATUS.WAITING,
-        APP_CONFIG.QUEUE_STATUS.CALLED
-    ].includes(patient?.status);
+    const canMarkNoShow =
+        patient?.status === APP_CONFIG.QUEUE_STATUS.CALLED;
 
     if (!canMarkNoShow) {
-        Toast.warning(
-            'Only waiting or called patients can be marked as No Show.'
-        );
+        Toast.warning('Only called patients can be marked as No Show.');
         return;
     }
+
+    const patientId = String(patient.publicId || patient.id);
 
     Modal.confirm({
         title: 'Mark No Show?',
@@ -866,11 +990,12 @@ window.qmMarkNoShowDirect = async (id) => {
         confirmClass: 'btn-danger',
 
         onConfirm: async () => {
-            const result = await QueueService.markNoShow(
-                patient.publicId || patient.id
-            );
+            suppressQueueSocketRefresh = true;
+
+            const result = await QueueService.markNoShow(patientId);
 
             if (!result.success) {
+                suppressQueueSocketRefresh = false;
                 Toast.warning(result.message);
                 return false;
             }
@@ -879,14 +1004,225 @@ window.qmMarkNoShowDirect = async (id) => {
                 `${patient.studentName || 'Student'} marked as No Show.`
             );
 
-            // Let the backend determine whether an active patient remains.
-            await Promise.all([
-                refreshQueue(),
-                loadActivePatient()
-            ]);
-
             return true;
+        },
+
+        onAfterClose: async () => {
+            if (completedQueueTimer) {
+                clearTimeout(completedQueueTimer);
+                completedQueueTimer = null;
+            }
+
+            // Update the existing row without rebuilding the dropdown.
+            updateQueueRowStatus(
+                patientId,
+                APP_CONFIG.QUEUE_STATUS.NO_SHOW
+            );
+
+            // Refresh only the active patient console.
+            await loadActivePatient();
+
+            // After 2 seconds, animate the patient into History.
+            scheduleQueueHistoryMove(patientId);
         }
     });
 };
+
+window.qmCancelQueueDirect = async (id) => {
+    const queue = await QueueService.getQueue();
+
+    const patient = queue.find(q =>
+        String(q.id) === String(id) ||
+        String(q.publicId) === String(id)
+    );
+
+    if (!patient || !['Waiting', 'Called'].includes(patient.status)) {
+        Toast.warning('Only waiting or called patients can be cancelled.');
+        return;
+    }
+
+    const patientId = String(patient.publicId || patient.id);
+
+    const ticketNumber = Utils.escapeHtml(patient.queueNumber || '---');
+    const studentName = Utils.escapeHtml(patient.studentName || 'Student');
+    const serviceName = Utils.escapeHtml(patient.serviceName || 'General Consultation');
+
+    const statusKey = String(patient.status || '')
+        .toLowerCase()
+        .replace(/\s+/g, '-');
+
+    Modal.confirm({
+        title: `Cancel queue entry ${ticketNumber}?`,
+        message: `
+            <div class="queue-cancel-content">
+                <div class="queue-cancel-warning" id="queue-cancel-warning">
+                    <svg width="18" height="18" viewBox="0 0 24 24"
+                        fill="none" stroke="#962224" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round"
+                        aria-hidden="true">
+                        <path d="M10.3 3.9 1.8 18.2A2 2 0 0 0 3.5 21h17a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/>
+                        <path d="M12 9v4"/>
+                        <path d="M12 17h.01"/>
+                    </svg>
+
+                    <span>
+                        This removes the patient from the queue and cannot be undone.
+                    </span>
+                </div>
+
+                <div class="queue-cancel-patient">
+                    <span class="queue-cancel-ticket">${ticketNumber}</span>
+
+                    <div class="queue-cancel-patient-info">
+                        <strong>${studentName}</strong>
+                        <span>${serviceName}</span>
+                    </div>
+
+                    <div class="queue-cancel-status" data-status="${statusKey}">
+                        ${Utils.getStatusBadge(patient.status)}
+                    </div>
+                </div>
+
+                <div class="queue-cancel-form">
+                    <label class="queue-cancel-label" for="cancellation-reason">
+                        Reason for cancellation <span>*</span>
+                    </label>
+
+                    <textarea
+                        id="cancellation-reason"
+                        class="form-control queue-cancel-textarea"
+                        rows="3"
+                        placeholder="Please explain why this queue entry is being cancelled..."
+                        required
+                        aria-required="true"
+                    ></textarea>
+
+                    <span class="queue-cancel-helper">
+                        Cancellation reason is recorded with this queue entry.
+                    </span>
+                </div>
+            </div>
+        `,
+        confirmText: 'Confirm Cancellation',
+        confirmClass: 'btn-danger',
+
+        onConfirm: async () => {
+            const reasonInput = document.getElementById('cancellation-reason');
+            const reason = reasonInput?.value.trim();
+
+            if (!reason) {
+                Toast.warning('Please enter a cancellation reason.');
+                reasonInput?.focus();
+                return false;
+            }
+
+            const confirmBtn = document.getElementById('confirm-modal-action-btn');
+            const backdrop = document.getElementById('global-confirm-modal');
+            const closeButtons = backdrop.querySelectorAll('[data-modal-close]');
+
+            closeButtons.forEach(button => {
+                button.disabled = true;
+            });
+
+            confirmBtn.innerHTML = `
+                <span class="queue-cancel-spinner"></span>
+                Cancelling...
+            `;
+
+            try {
+                suppressQueueSocketRefresh = true;
+
+                const res = await QueueService.cancelQueue(
+                    patientId,
+                    reason
+                );
+
+                if (res && res.success === false) {
+                    suppressQueueSocketRefresh = false;
+                    Toast.error(res.message || 'Unable to cancel queue entry.');
+                    return false;
+                }
+
+                Toast.success('Queue entry cancelled successfully.');
+
+                return true;
+
+            } catch (err) {
+                suppressQueueSocketRefresh = false;
+                Toast.error(err.message || 'Unable to cancel queue entry.');
+                return false;
+
+            } finally {
+                closeButtons.forEach(button => {
+                    button.disabled = false;
+                });
+
+                confirmBtn.innerHTML = 'Confirm Cancellation';
+            }
+        },
+
+        onAfterClose: async () => {
+            if (completedQueueTimer) {
+                clearTimeout(completedQueueTimer);
+                completedQueueTimer = null;
+            }
+
+            // Change the status without rebuilding the queue.
+            updateQueueRowStatus(
+                patientId,
+                APP_CONFIG.QUEUE_STATUS.CANCELLED
+            );
+
+            await loadActivePatient();
+
+            // Preserve the patient's current position.
+            // After 2 seconds, scroll only if needed and animate into History.
+            scheduleQueueHistoryMove(patientId);
+        }
+    });
+
+    const backdrop = document.getElementById('global-confirm-modal');
+    const dialog = backdrop?.querySelector('.modal');
+    const title = backdrop?.querySelector('.modal-title');
+    const reasonInput = backdrop?.querySelector('#cancellation-reason');
+    const confirmBtn = backdrop?.querySelector('#confirm-modal-action-btn');
+
+    if (!backdrop || !dialog || !reasonInput || !confirmBtn) return;
+
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-labelledby', 'queue-cancel-title');
+    dialog.setAttribute('aria-describedby', 'queue-cancel-warning');
+
+    if (title) {
+        title.id = 'queue-cancel-title';
+    }
+
+    backdrop.querySelector('.modal-footer [data-modal-close]')?.remove();
+
+    const closeButton = backdrop.querySelector('.modal-close');
+
+    if (closeButton) {
+        closeButton.setAttribute('aria-label', 'Close');
+    }
+
+    confirmBtn.disabled = true;
+
+    const updateConfirmState = () => {
+        confirmBtn.disabled = !reasonInput.value.trim();
+    };
+
+    reasonInput.addEventListener('input', updateConfirmState);
+
+    backdrop.onclick = event => {
+        if (
+            event.target === backdrop &&
+            !reasonInput.value.trim()
+        ) {
+            Modal.close(backdrop);
+        }
+    };
+
+    requestAnimationFrame(() => reasonInput.focus());
+};
+
 

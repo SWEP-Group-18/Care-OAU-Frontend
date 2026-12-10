@@ -140,6 +140,48 @@ export const QueueService = {
 
 
   /**
+   * Admin Action: Cancel Queue Entry
+   */
+  async cancelQueue(queueId, reason) {
+      const cleanId = String(queueId || '').trim();
+      const cancellationReason = String(reason || '').trim();
+
+      if (!cleanId) {
+          return {
+              success: false,
+              message: 'Invalid queue ID.'
+          };
+      }
+
+      if (!cancellationReason) {
+          return {
+              success: false,
+              message: 'Cancellation reason is required.'
+          };
+      }
+
+      try {
+          const res = await Api.patch(
+              `/admin/queue/${cleanId}/cancel`,
+              { reason: cancellationReason }
+          );
+
+          return {
+              success: true,
+              message: res.message || 'Queue entry cancelled successfully.',
+              data: res.data
+          };
+
+      } catch (err) {
+          return {
+              success: false,
+              message: err.message || 'Unable to cancel this queue entry.'
+          };
+      }
+  },
+
+
+  /**
    * Get all active queue items
    */
   async getQueue() {
