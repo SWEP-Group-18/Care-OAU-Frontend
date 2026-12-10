@@ -23,6 +23,12 @@ function getAppointmentStatusTimestamp(appointment) {
     return timestamp ? new Date(timestamp).getTime() || 0 : 0;
 }
 
+function getAppointmentStatusKey(status) {
+    return String(status || '')
+        .toLowerCase()
+        .replace(/\s+/g, '_');
+}
+
 function getAppointmentStatusClass(status) {
     const statusKey = getAppointmentStatusKey(status);
 
@@ -38,8 +44,8 @@ function getAppointmentStatusClass(status) {
     ];
 
     return allowedStatuses.includes(statusKey)
-        ? `appointment-card-updated-${statusKey}`
-        : 'appointment-card-updated-default';
+        ? `appointment-status-${statusKey}`
+        : 'appointment-status-default';
 }
 
 function handleAppointmentUpdated(data) {

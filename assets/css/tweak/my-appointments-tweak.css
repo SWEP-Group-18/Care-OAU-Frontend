@@ -435,4 +435,10 @@
     text-overflow: ellipsis;
 }
 
+/* No show update highlight */
+#appointments-tbody .appointment-status-no_show {
+    border: 1px solid #962224;
+}
+
+
 

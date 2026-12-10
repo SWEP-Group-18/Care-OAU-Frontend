@@ -1,3 +1,4 @@
+
 /* =========================================
    CARE-OAU APPOINTMENT MANAGEMENT
 ========================================= */
@@ -116,21 +117,10 @@ body {
     padding: 13px 15px 11px 17px;
     background: #FFFFFF;
     border: 1px solid #E5EAF0;
+    border-left: 4px solid #D98A0B;
     border-radius: 10px;
     overflow: visible;
     transition: border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-/* Status indicator on the LEFT edge */
-.appointment-card::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 4px;
-    border-radius: 10px 0 0 10px;
-    background: #D98A0B;
 }
 
 .appointment-card:hover {
@@ -138,33 +128,33 @@ body {
     box-shadow: 0 3px 12px rgba(15, 42, 68, 0.055);
 }
 
-/* Status-specific left indicators */
-.appointment-card.status-pending::before {
-    background: #D98A0B;
+/* Status-specific left borders */
+.appointment-card.status-pending {
+    border-left-color: #D98A0B;
 }
 
-.appointment-card.status-approved::before {
-    background: #0b3188;
+.appointment-card.status-approved {
+    border-left-color: #0b3188;
 }
 
-.appointment-card.status-checked-in::before {
-    background: #0E7A56;
+.appointment-card.status-checked-in {
+    border-left-color: #0E7A56;
 }
 
-.appointment-card.status-completed::before {
-    background: #66708A;
+.appointment-card.status-completed {
+    border-left-color: #66708A;
 }
 
-.appointment-card.status-rejected::before {
-    background: #B3261E;
+.appointment-card.status-rejected {
+    border-left-color: #B3261E;
 }
 
-.appointment-card.status-cancelled::before {
-    background: #94A3B8;
+.appointment-card.status-cancelled {
+    border-left-color: #94A3B8;
 }
 
-.appointment-card.status-no-show::before {
-    background: #94A3B8;
+.appointment-card.status-no-show {
+    border-left-color: #94A3B8;
 }
 
 /* =========================================
