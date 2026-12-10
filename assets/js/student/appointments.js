@@ -138,6 +138,32 @@ function truncateAtWord(text, maxLength) {
     return `${result.replace(/[,;:.!?]+$/, '')}...`;
 }
 
+function isUpcomingAppointment(appointment) {
+    const rawDate = appointment.appointmentDate || appointment.date;
+    if (!rawDate) return false;
+
+    const date = String(rawDate).slice(0, 10);
+    const scheduledAt = new Date(`${date}T00:00:00`);
+
+    if (Number.isNaN(scheduledAt.getTime())) return false;
+
+    const rawTime = String(appointment.timeSlot || appointment.startTime || '').trim();
+    const timeMatch = rawTime.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+
+    if (timeMatch) {
+        let hours = Number(timeMatch[1]);
+        const minutes = Number(timeMatch[2]);
+        const period = timeMatch[3]?.toUpperCase();
+
+        if (period === 'PM' && hours !== 12) hours += 12;
+        if (period === 'AM' && hours === 12) hours = 0;
+
+        scheduledAt.setHours(hours, minutes, 0, 0);
+    }
+
+    return scheduledAt.getTime() >= Date.now();
+}
+
 async function loadAppointments() {
   const tbody = document.getElementById('appointments-tbody');
   if (!tbody) return;
@@ -151,6 +177,10 @@ async function loadAppointments() {
 
     const filtered = appointments.filter(apt => {
       switch (activeFilter) {
+        case 'upcoming':
+          return ['Pending', 'Pending Approval', 'Approved'].includes(apt.status) &&
+              isUpcomingAppointment(apt);
+
         case 'pending':
             return ['Pending', 'Pending Approval'].includes(apt.status);
 
