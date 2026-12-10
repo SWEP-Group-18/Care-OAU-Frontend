@@ -756,3 +756,37 @@
     stroke-dashoffset: 0;
   }
 }
+
+/* =========================================
+   CANCELLED QUEUE STATE
+========================================= */
+
+.queue-progress-step.is-cancelled .queue-step-number {
+    background: #F1F5F9;
+    color: #64748B;
+}
+
+.queue-progress-step.is-cancelled .queue-step-label {
+    color: #64748B;
+    font-weight: 600;
+}
+
+.queue-current-pill-cancelled {
+    background: #F1F5F9;
+    color: #64748B;
+}
+
+/* =========================================
+   QUEUE ENDED INDICATOR
+========================================= */
+
+.queue-live-pill-cancelled {
+    background: #F1F5F9;
+    color: #64748B;
+}
+
+.queue-live-pill-cancelled .queue-live-dot {
+    background: #94A3B8;
+    animation: none;
+}
+

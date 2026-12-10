@@ -214,24 +214,6 @@ async function loadQueueTracker() {
     const rawStatus = String(activeTicket.status || '').toLowerCase().trim();
     const status = rawStatus.replace(/[\s-]+/g, '_');
 
-    if (status === 'cancelled') {
-      container.dataset.queueTicketId = '';
-      container.dataset.queueStatus = '';
-      container.dataset.queueCurrentStep = '';
-
-      container.innerHTML = `
-        <section class="queue-empty-state">
-          <span class="queue-terminal-status">Cancelled</span>
-          <h3>Your queue ticket was cancelled</h3>
-          <p>
-            Your queue ticket was cancelled. Please contact reception if you need assistance.
-          </p>
-          <a href="my-appointments.html" class="btn btn-outline-navy">View Appointments</a>
-        </section>
-      `;
-      return;
-    }
-
     const statusConfig = {
       waiting: {
         label: 'Waiting',
@@ -257,6 +239,11 @@ async function loadQueueTracker() {
         label: 'No Show',
         currentStep: 4,
         description: 'Your ticket was marked as No Show. Please speak with reception for assistance.'
+      },
+      cancelled: {
+          label: 'Cancelled',
+          currentStep: 3,
+          description: 'Your queue ticket has been cancelled. Please contact reception if you need assistance.'
       }
     };
 
@@ -290,7 +277,13 @@ async function loadQueueTracker() {
       ? `Q-${String(activeTicket.queueNumber).padStart(3, '0')}`
       : '—';
 
-    const steps = status === 'no_show'
+    const steps = status === 'cancelled'
+    ? [
+        'Checked in',
+        'Waiting',
+        'Cancelled'
+      ]
+    : status === 'no_show'
       ? [
           'Checked in',
           'Waiting',
@@ -314,8 +307,7 @@ async function loadQueueTracker() {
       const isNewCurrent = isCurrent && isStatusChanged;
 
       return `
-        <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''} ${isNewCurrent ? 'is-new-current' : ''} ${isCurrent && status === 'no_show' ? 'is-no-show' : ''}">
-          <span class="queue-step-number">${stepNumber}</span>
+        <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''} ${isNewCurrent ? 'is-new-current' : ''} ${isCurrent && status === 'no_show' ? 'is-no-show' : ''} ${isCurrent && status === 'cancelled' ? 'is-cancelled' : ''}">          <span class="queue-step-number">${stepNumber}</span>
           <span class="queue-step-label">${step}</span>
             ${isCompleted
               ? `<span class="queue-step-done ${isNew ? 'is-new' : ''}" aria-label="Done">
@@ -325,20 +317,24 @@ async function loadQueueTracker() {
                   </svg>
                 </span>`
             : isCurrent
-              ? `<span class="queue-current-pill ${status === 'no_show' ? 'queue-current-pill-no-show' : ''} ${isStatusChanged ? 'is-status-changed' : ''}">${status === 'no_show' ? 'No Show' : 'Current'}</span>`
+              ? `<span class="queue-current-pill ${status === 'no_show' ? 'queue-current-pill-no-show' : ''} ${status === 'cancelled' ? 'queue-current-pill-cancelled' : ''} ${isStatusChanged ? 'is-status-changed' : ''}">${status === 'no_show' ? 'No Show' : status === 'cancelled' ? 'Cancelled' : 'Current'}</span>`
               : ''}
         </div>
       `;
     }).join('');
 
+    const isQueueEnded = ["completed", "cancelled", "no_show"].includes(status);
+
+    const endedClass = isQueueEnded ? "queue-live-pill-cancelled" : "";
+    
     container.innerHTML = `
       <section class="queue-status-card ${isFirstRender ? 'is-first-render' : ''}" aria-live="polite">
 
         <div class="queue-card-header">
           <h3>Your queue status</h3>
-          <span class="queue-live-pill">
+          <span class="queue-live-pill ${endedClass}">
             <span class="queue-live-dot"></span>
-            Live
+              ${isQueueEnded ? 'Ended' : 'Live'}
           </span>
         </div>
 
