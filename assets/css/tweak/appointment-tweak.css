@@ -163,6 +163,10 @@ body {
     background: #94A3B8;
 }
 
+.appointment-card.status-no-show::before {
+    background: #94A3B8;
+}
+
 /* =========================================
    CARD MAIN LAYOUT
 ========================================= */
@@ -911,6 +915,12 @@ body {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Style cancellation badge to match student portal */
+.badge-cancelled {
+    background-color: #FFFBEB !important;
+    color: #B45309 !important;
 }
 
 @media (max-width: 640px) {

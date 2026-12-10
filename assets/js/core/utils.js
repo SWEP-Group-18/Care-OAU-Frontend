@@ -133,7 +133,13 @@ export const Utils = {
       badgeClass = 'badge-teal';
     } else if (normalized.includes('completed')) {
       badgeClass = 'badge-success';
-    } else if (normalized.includes('rejected') || normalized.includes('cancelled') || normalized.includes('no show')) {
+    } else if (normalized.includes('cancelled')) {
+      badgeClass = 'badge-cancelled';
+    } else if (
+      normalized.includes('rejected') ||
+      normalized.includes('no show') ||
+      normalized.includes('no_show')
+    ) {
       badgeClass = 'badge-rejected';
     } else if (normalized.includes('in_progress') ||
         normalized.includes('in progress')

@@ -182,8 +182,23 @@ function escape(value) {
 }
 
 function getAppointmentStatus(status) {
-  if (status === 'Pending Approval') return 'Pending';
-  return status || 'Pending';
+  const normalized = String(status || '').toLowerCase();
+
+  const statusMap = {
+    'pending': 'Pending',
+    'pending approval': 'Pending',
+    'approved': 'Approved',
+    'checked_in': 'Checked In',
+    'checked in': 'Checked In',
+    'completed': 'Completed',
+    'rejected': 'Rejected',
+    'cancelled': 'Cancelled',
+    'canceled': 'Cancelled',
+    'no_show': 'No Show',
+    'no show': 'No Show'
+  };
+
+  return statusMap[normalized] || status || 'Pending';
 }
 
 function getStatusClass(status) {
@@ -193,7 +208,8 @@ function getStatusClass(status) {
     'Checked In': 'status-checked-in',
     'Completed': 'status-completed',
     'Rejected': 'status-rejected',
-    'Cancelled': 'status-cancelled'
+    'Cancelled': 'status-cancelled',
+    'No Show': 'status-no-show'
   };
 
   return classes[getAppointmentStatus(status)] || 'status-pending';
@@ -346,7 +362,7 @@ function renderAppointmentCard(apt) {
 
   const showNewBadge =
     (apt.isNew || apt.hasUnreadUpdate) &&
-    !['Checked In', 'Completed', 'Rejected'].includes(status);
+    !['Checked In', 'Completed', 'Rejected', 'No Show'].includes(status);
 
   return `
     <article class="appointment-card ${statusClass}" data-appointment-id="${id}">
@@ -422,9 +438,7 @@ function renderAppointmentCard(apt) {
               <span class="appointment-new-badge">New</span>
             ` : ''}
 
-            <span class="appointment-status ${statusClass}">
-              ${Utils.getStatusBadge(apt.status)}
-            </span>
+            ${Utils.getStatusBadge(status)}
           </div>
 
           ${renderAppointmentActions(apt, status)}
@@ -519,7 +533,8 @@ function initializeSocketListeners() {
       completed: 'Completed',
       rejected: 'Rejected',
       cancelled: 'Cancelled',
-      canceled: 'Cancelled'
+      canceled: 'Cancelled',
+      no_show: 'No Show'
     };
 
     const updatedStatus =
@@ -530,7 +545,10 @@ function initializeSocketListeners() {
     const existingAppointment = getAppointmentById(appointmentId);
 
     if (!existingAppointment) {
-      if (updatedStatus === 'Cancelled') {
+      if (
+        updatedStatus === 'Cancelled' &&
+        appointment.cancellationSource === 'student'
+      ) {
         pendingCancellationUpdateIds.add(appointmentId);
       }
 
@@ -540,11 +558,17 @@ function initializeSocketListeners() {
 
     const isCancellation = updatedStatus === 'Cancelled';
 
-    if (isCancellation) {
+    const cancellationSource = appointment.cancellationSource;
+
+    const isStudentCancellation =
+      isCancellation &&
+      String(cancellationSource).toLowerCase() === 'student';
+
+    if (isStudentCancellation) {
       pendingCancellationUpdateIds.add(appointmentId);
     }
 
-    const cancellationTimestamp = isCancellation
+    const cancellationTimestamp = isStudentCancellation
       ? appointment.cancelledAt ||
         appointment.updatedAt ||
         new Date().toISOString()
@@ -560,14 +584,16 @@ function initializeSocketListeners() {
       cancellationReason:
         appointment.cancellationReason ?? existingAppointment.cancellationReason,
 
+      cancellationSource,
+
       cancelledAt: cancellationTimestamp,
 
-      hasUnreadUpdate: isCancellation
+      hasUnreadUpdate: isStudentCancellation
         ? true
         : existingAppointment.hasUnreadUpdate
     });
 
-    if (isCancellation) {
+    if (isStudentCancellation) {
       Toast.info('A student has cancelled an appointment.');
     }
   });
@@ -690,7 +716,8 @@ function renderAppointments() {
     pending: 0,
     approved: 0,
     checkedIn: 0,
-    completed: 0
+    completed: 0,
+    noShow: 0
   };
 
   appointments.forEach(apt => {
@@ -700,6 +727,7 @@ function renderAppointments() {
     if (status === 'Approved') counts.approved++;
     if (status === 'Checked In') counts.checkedIn++;
     if (status === 'Completed') counts.completed++;
+    if (status === 'No Show') counts.noShow++;
   });
 
   const countElements = {
@@ -707,7 +735,8 @@ function renderAppointments() {
     'count-pending': counts.pending,
     'count-approved': counts.approved,
     'count-checked-in': counts.checkedIn,
-    'count-completed': counts.completed
+    'count-completed': counts.completed,
+    'count-no-show': counts.noShow
   };
 
   Object.entries(countElements).forEach(([id, count]) => {
@@ -1143,7 +1172,7 @@ window.adminViewDetails = (id) => {
       <div style="display: flex; flex-direction: column; gap: 10px; text-align: left;">
         <div style="display: flex; justify-content: space-between;">
           <span class="text-xs text-muted">Status:</span>
-          <div>${Utils.getStatusBadge(apt.status)}</div>
+          <div>${Utils.getStatusBadge(getAppointmentStatus(apt.status))}</div>
         </div>
 
         <div>
@@ -1189,7 +1218,7 @@ window.adminViewDetails = (id) => {
         ${getAppointmentStatus(apt.status) === 'Cancelled' && apt.cancellationReason ? `
           <div>
             <span class="text-xs text-muted">Cancellation Reason:</span>
-            <div class="text-xs text-danger" style="background: #FEF2F2; padding: 8px; border-radius: 6px; margin-top: 4px;">
+            <div class="text-xs" style="background: #FFFBEB; color: #B45309; padding: 8px; border-radius: 6px; margin-top: 4px;">
               ${Utils.escapeHtml(apt.cancellationReason)}
             </div>
           </div>

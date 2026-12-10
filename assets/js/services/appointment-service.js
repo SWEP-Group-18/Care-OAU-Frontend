@@ -22,7 +22,9 @@ export const AppointmentService = {
         const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
         const endpoint = user?.role === 'admin' ? '/admin/appointments' : '/appointments/me';
         const res = await Api.get(endpoint);
+
         let items = null;
+
         if (Array.isArray(res)) {
           items = res;
         } else if (Array.isArray(res?.data?.appointments)) {
@@ -35,6 +37,7 @@ export const AppointmentService = {
 
         if (items !== null) {
           const cachedAppointments = Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, []);
+
           const mapped = items.map(a => {
             const rawId = a.publicId || a.id;
             const localMatch = cachedAppointments.find(c => c.id === rawId || c.publicId === rawId);
@@ -48,28 +51,22 @@ export const AppointmentService = {
             const doctorId = typeof a.doctor === 'object' ? (a.doctor.publicId || a.doctor.id) : (a.doctorPublicId || a.doctorId || localMatch?.doctorId);
             const serviceId = typeof a.service === 'object' ? (a.service.publicId || a.service.id) : (a.servicePublicId || a.serviceId || localMatch?.serviceId);
 
-            let resolvedStatus = a.status === 'pending' ? APP_CONFIG.APPOINTMENT_STATUS.PENDING :
-              (a.status === 'confirmed' || a.status === 'approved') ? APP_CONFIG.APPOINTMENT_STATUS.APPROVED :
-              a.status === 'checked_in' ? APP_CONFIG.APPOINTMENT_STATUS.CHECKED_IN :
-              a.status === 'cancelled' ? APP_CONFIG.APPOINTMENT_STATUS.CANCELLED :
-              a.status === 'completed' ? APP_CONFIG.APPOINTMENT_STATUS.COMPLETED :
-              a.status === 'in_consultation' ? APP_CONFIG.APPOINTMENT_STATUS.IN_CONSULTATION :
-              a.status === 'rejected' ? APP_CONFIG.APPOINTMENT_STATUS.REJECTED :
-              a.status === 'no_show' ? APP_CONFIG.APPOINTMENT_STATUS.NO_SHOW :
-              (a.status || APP_CONFIG.APPOINTMENT_STATUS.PENDING);
+            const statusMap = {
+              pending: APP_CONFIG.APPOINTMENT_STATUS.PENDING,
+              confirmed: APP_CONFIG.APPOINTMENT_STATUS.APPROVED,
+              approved: APP_CONFIG.APPOINTMENT_STATUS.APPROVED,
+              checked_in: APP_CONFIG.APPOINTMENT_STATUS.CHECKED_IN,
+              cancelled: APP_CONFIG.APPOINTMENT_STATUS.CANCELLED,
+              completed: APP_CONFIG.APPOINTMENT_STATUS.COMPLETED,
+              in_consultation: APP_CONFIG.APPOINTMENT_STATUS.IN_CONSULTATION,
+              rejected: APP_CONFIG.APPOINTMENT_STATUS.REJECTED,
+              no_show: APP_CONFIG.APPOINTMENT_STATUS.NO_SHOW
+            };
 
-            // Preserve local state transitions if remote status is still pending.
-            if (resolvedStatus === APP_CONFIG.APPOINTMENT_STATUS.PENDING && localMatch) {
-              if (localMatch.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED || localMatch.approvedAt) {
-                resolvedStatus = APP_CONFIG.APPOINTMENT_STATUS.APPROVED;
-              } else if (localMatch.status === APP_CONFIG.APPOINTMENT_STATUS.REJECTED) {
-                resolvedStatus = APP_CONFIG.APPOINTMENT_STATUS.REJECTED;
-              } else if (localMatch.status === APP_CONFIG.APPOINTMENT_STATUS.CHECKED_IN) {
-                resolvedStatus = APP_CONFIG.APPOINTMENT_STATUS.CHECKED_IN;
-              } else if (localMatch.status === APP_CONFIG.APPOINTMENT_STATUS.COMPLETED) {
-                resolvedStatus = APP_CONFIG.APPOINTMENT_STATUS.COMPLETED;
-              }
-            }
+            const resolvedStatus = statusMap[String(a.status || '').toLowerCase()]
+              || a.status
+              || localMatch?.status
+              || APP_CONFIG.APPOINTMENT_STATUS.PENDING;
 
             return {
               id: rawId,
@@ -96,8 +93,7 @@ export const AppointmentService = {
               queueNumber: a.queueNumber || localMatch?.queueNumber || null,
               approvedAt: localMatch?.approvedAt || (resolvedStatus === APP_CONFIG.APPOINTMENT_STATUS.APPROVED ? new Date().toISOString() : undefined),
               cancellationReason: a.cancellationReason || a.reason || localMatch?.cancellationReason,
-
-              // Rejection details from backend.
+              cancellationSource: a.cancellationSource || localMatch?.cancellationSource || null,
               rejectionReason: a.rejectionReason || localMatch?.rejectionReason || '',
               rejectedAt: a.rejectedAt || localMatch?.rejectedAt || null
             };
