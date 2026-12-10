@@ -376,3 +376,63 @@
     }
 }
 
+
+/* =========================================
+   APPOINTMENT SYMPTOMS / NOTES
+========================================= */
+
+.appointment-notes {
+    margin-top: 12px;
+    padding: 10px 14px;
+    background: #f5f7fb;
+    border-radius: 5px;
+    min-width: 0;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.appointment-notes p {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    color: #475569;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 20px;
+}
+
+.appointment-notes strong {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 600;
+    color: #66708A;
+    white-space: nowrap;
+    line-height: 20px;
+}
+
+.appointment-notes .notes-text {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    line-height: 20px;
+    color: #4A5573;
+}
+
+/* Truncate rejection and cancellation reasons */
+.appointment-rejection-notice .notice-text,
+.appointment-cancellation-notice .notice-text {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+

@@ -18,13 +18,6 @@ import { socket } from '../core/socket.js';
 let activeFilter = 'all';
 const recentlyUpdatedAppointments = new Set();
 
-function getAppointmentStatusKey(status = '') {
-    return status
-        .toLowerCase()
-        .replace(/\s+/g, '_')
-        .replace('pending_approval', 'pending');
-}
-
 function getAppointmentStatusTimestamp(appointment) {
     const timestamp = appointment.updatedAt || appointment.createdAt;
     return timestamp ? new Date(timestamp).getTime() || 0 : 0;
@@ -45,8 +38,8 @@ function getAppointmentStatusClass(status) {
     ];
 
     return allowedStatuses.includes(statusKey)
-        ? `appointment-status-${statusKey}`
-        : 'appointment-status-default';
+        ? `appointment-card-updated-${statusKey}`
+        : 'appointment-card-updated-default';
 }
 
 function handleAppointmentUpdated(data) {
@@ -129,6 +122,20 @@ function initStatusTabs() {
       loadAppointments();
     });
   });
+}
+
+function truncateAtWord(text, maxLength) {
+    if (!text || text.length <= maxLength) return text;
+
+    const truncated = text.slice(0, maxLength);
+    const lastSpace = truncated.lastIndexOf(' ');
+
+    const result = truncated.slice(
+        0,
+        lastSpace > 0 ? lastSpace : maxLength
+    );
+
+    return `${result.replace(/[,;:.!?]+$/, '')}...`;
 }
 
 async function loadAppointments() {
@@ -223,32 +230,38 @@ async function loadAppointments() {
         </div>
         <div class="large-date"><strong>${date.getDate()}</strong><span>${date.toLocaleDateString('en-GB',{month:'short',year:'numeric'})}<br>${date.toLocaleDateString('en-GB',{weekday:'long'})}</span></div></div>
         <div class="appointment-info-grid"><div><span>Scheduled time</span><strong>${Utils.escapeHtml(apt.timeSlot || '08:00 AM')}</strong></div><div><span>Doctor</span><strong>${Utils.escapeHtml(apt.doctorName || 'Assigned Physician')}</strong></div><div><span>Location</span><strong>${Utils.escapeHtml(apt.location || 'Care-OAU Health Centre')}</strong></div></div>
-        ${apt.reason ? `
-          <div class="appointment-notes">
+        ${apt.reason?.trim() ? `
+          <div
+            class="appointment-notes"
+            aria-label="Symptoms / Notes: ${Utils.escapeHtml(apt.reason)}"
+          >
               <p>
                   <strong>Symptoms / Notes:</strong>
-                  <span>${Utils.escapeHtml(apt.reason)}</span>
+                  <span
+                      class="notes-text"
+                      title="${Utils.escapeHtml(apt.reason)}"
+                  >${Utils.escapeHtml(truncateAtWord(apt.reason, 50))}</span>
               </p>
           </div>
         ` : ''}
 
-        ${apt.status === 'Rejected' && apt.rejectionReason ? `
+        ${apt.status === 'Rejected' && apt.rejectionReason?.trim() ? `
           <div class="appointment-rejection-notice">
               <p>
                   <strong>Rejection Notice:</strong>
-                  <span>${Utils.escapeHtml(apt.rejectionReason)}</span>
+                  <span class="notice-text">${Utils.escapeHtml(truncateAtWord(apt.rejectionReason, 50))}</span>
               </p>
           </div>
         ` : ''}
 
-        ${apt.status === 'Cancelled' && apt.cancellationReason ? `
+        ${apt.status === 'Cancelled' && apt.cancellationReason?.trim() ? `
           <div class="appointment-cancellation-notice">
               <p>
                   <strong>Cancellation Notice:</strong>
-                  <span>${Utils.escapeHtml(apt.cancellationReason)}</span>
+                  <span class="notice-text">${Utils.escapeHtml(truncateAtWord(apt.cancellationReason, 50))}</span>
               </p>
           </div>
-      ` : ''}
+        ` : ''}
         
         <div class="appointment-list-actions">
             <button class="btn btn-outline-navy" onclick="viewAppointmentDetails('${apt.id}')">View details</button>
@@ -347,7 +360,7 @@ window.viewAppointmentDetails = async (appointmentId) => {
         <div>
           <span class="text-xs text-muted">Patient Reason / Symptoms:</span>
           <div class="text-xs text-secondary" style="background: #F8FAFC; padding: 8px 12px; border-radius: 6px; margin-top: 4px;">
-            ${Utils.escapeHtml(apt.reason || 'No description provided')}
+            ${Utils.escapeHtml(apt.reason || 'No symptoms provided')}
           </div>
         </div>
         ${apt.queueNumber ? `

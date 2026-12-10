@@ -434,10 +434,18 @@ function renderAppointmentCard(apt) {
       </div>
 
       <!-- SYMPTOMS -->
-      <div class="appointment-card-notes">
-        <strong>Symptoms / Notes:</strong>
-        <span>${escape(apt.reason || 'General checkup')}</span>
-      </div>
+      ${apt.reason?.trim() ? `
+        <div
+          class="appointment-card-notes"
+          aria-label="Symptoms / Notes: ${escape(apt.reason)}"
+        >
+          <strong>Symptoms / Notes:</strong>
+          <span
+            class="notes-text"
+            title="${escape(apt.reason)}"
+          >${escape(truncateAtWord(apt.reason, 80))}</span>
+        </div>
+      ` : ''}
 
     </article>
   `;
@@ -659,6 +667,15 @@ async function loadAppointments() {
       </div>
     `;
   }
+}
+
+function truncateAtWord(text, maxLength) {
+    if (!text || text.length <= maxLength) return text;
+
+    const truncated = text.slice(0, maxLength);
+    const lastSpace = truncated.lastIndexOf(' ');
+
+    return `${truncated.slice(0, lastSpace > 0 ? lastSpace : maxLength).replace(/[,;:.!?]+$/, '')}...`;
 }
 
 function renderAppointments() {
@@ -1156,7 +1173,7 @@ window.adminViewDetails = (id) => {
         <div>
           <span class="text-xs text-muted">Symptoms / Triage Notes:</span>
           <div class="text-xs text-navy" style="background: #F8FAFC; padding: 8px; border-radius: 6px; margin-top: 4px;">
-            ${Utils.escapeHtml(apt.reason || 'None provided')}
+            ${Utils.escapeHtml(apt.reason || 'No symptoms provided')}
           </div>
         </div>
 
