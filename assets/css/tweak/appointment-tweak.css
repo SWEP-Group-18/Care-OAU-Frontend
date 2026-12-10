@@ -80,8 +80,8 @@ body {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding-bottom: 9px;
-    border-bottom: 1px solid #E2E8F0;
+    padding-bottom: 2px;
+    margin-bottom: 10px;
 }
 
 .appointment-date-heading h3 {
@@ -862,4 +862,28 @@ body {
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.4px;
+}
+
+.appointment-student-info h4 {
+    margin-bottom: 2px;
+}
+
+.appointment-matric {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #66708A;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.appointment-matric svg {
+    flex-shrink: 0;
+    color: #66708A;
+}
+
+.dark .appointment-matric,
+.dark .appointment-matric svg {
+    color: #9FABCB;
 }

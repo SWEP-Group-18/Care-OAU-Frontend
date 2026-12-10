@@ -362,9 +362,29 @@ function renderAppointmentCard(apt) {
 
           <div class="appointment-student-info">
             <h4>${escape(apt.studentName || 'Unknown Student')}</h4>
-            <p>${escape(apt.matricNo || 'No matric number')}</p>
-            <span>${escape(apt.phone || 'No phone number')}</span>
-          </div>
+
+            <span class="appointment-matric">
+                <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                >
+                    <rect x="2" y="5" width="20" height="14" rx="2"/>
+                    <circle cx="8" cy="11" r="2"/>
+                    <path d="M5 16c.6-1.4 1.8-2 3-2s2.4.6 3 2"/>
+                    <path d="M14 10h5"/>
+                    <path d="M14 14h3"/>
+                </svg>
+
+                <span>${escape(apt.matricNo || 'No matric number')}</span>
+            </span>
+        </div>
 
         </div>
 
