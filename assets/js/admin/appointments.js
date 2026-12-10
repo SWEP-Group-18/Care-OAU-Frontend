@@ -362,6 +362,7 @@ function renderAppointmentCard(apt) {
 
   const showNewBadge =
     (apt.isNew || apt.hasUnreadUpdate) &&
+    !apt.hideNewBadge &&
     !['Checked In', 'Completed', 'Rejected', 'No Show'].includes(status);
 
   return `
@@ -574,6 +575,13 @@ function initializeSocketListeners() {
       ...appointment,
       status: updatedStatus,
 
+      hideNewBadge:
+        updatedStatus === 'No Show' ||
+        (
+          updatedStatus === 'Cancelled' &&
+          String(appointment.cancellationSource || '').toLowerCase() === 'admin'
+        ),
+
       rejectionReason:
         appointment.rejectionReason ?? existingAppointment.rejectionReason,
 
@@ -654,11 +662,18 @@ async function loadAppointments() {
       const appointmentId = String(apt.id);
       const previousAppointment = previousAppointments.get(appointmentId);
 
-      const isCancelled =
-        getAppointmentStatus(apt.status) === 'Cancelled';
+      const appointmentStatus = getAppointmentStatus(apt.status);
+
+      const isCancelled = appointmentStatus === 'Cancelled';
 
       const isStudentCancellation =
         String(apt.cancellationSource || '').toLowerCase() === 'student';
+
+      const isAdminCancellation =
+        isCancelled &&
+        String(apt.cancellationSource || '').toLowerCase() === 'admin';
+
+      const isNoShow = appointmentStatus === 'No Show';
 
       const hasUnreadUpdate =
         isCancelled &&
@@ -672,6 +687,12 @@ async function loadAppointments() {
 
         // Preserve the original NEW marker, including on cancellation updates.
         isNew: newAppointmentIds.has(appointmentId),
+
+        // Hide the individual NEW badge for admin queue cancellations and no-shows.
+        hideNewBadge:
+          isAdminCancellation ||
+          isNoShow ||
+          previousAppointment?.hideNewBadge === true,
 
         hasUnreadUpdate,
 
@@ -812,35 +833,12 @@ function renderAppointments() {
 
   const today = Utils.getTodayDateString();
 
-  // Get the date an update was received using the clinic's local timezone.
-  const getUpdateDateKey = (timestamp) => {
-    if (!timestamp) return 'unknown';
-
-    const value = String(timestamp);
-
-    // Preserve date-only values without timezone conversion.
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      return value;
-    }
-
-    const parsedDate = new Date(value);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return 'unknown';
-    }
-
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Africa/Lagos',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(parsedDate);
-
-    const dateParts = Object.fromEntries(
-      parts.map(part => [part.type, part.value])
+  // Sort appointments by their scheduled time.
+  const sortByTime = (items) => {
+    items.sort((a, b) =>
+      getAppointmentTimeValue(a.timeSlot) -
+      getAppointmentTimeValue(b.timeSlot)
     );
-
-    return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
   };
 
   // Group new bookings by their appointment date.
@@ -855,6 +853,85 @@ function renderAppointments() {
 
     newAppointmentsByDate.get(dateKey).push(apt);
   });
+
+  // Group student cancellation updates by their scheduled appointment date.
+  const appointmentUpdatesByDate = new Map();
+
+  appointmentUpdates.forEach(apt => {
+    const dateKey = getAppointmentDateKey(apt.appointmentDate) || 'unknown';
+
+    if (!appointmentUpdatesByDate.has(dateKey)) {
+      appointmentUpdatesByDate.set(dateKey, []);
+    }
+
+    appointmentUpdatesByDate.get(dateKey).push(apt);
+  });
+
+  // Sort appointments within each date by appointment time.
+  newAppointmentsByDate.forEach(sortByTime);
+  appointmentUpdatesByDate.forEach(sortByTime);
+
+  // Combine dates from both sections and sort chronologically.
+  const bookingUpdateDates = Array.from(new Set([
+    ...newAppointmentsByDate.keys(),
+    ...appointmentUpdatesByDate.keys()
+  ])).sort((dateA, dateB) => {
+    if (dateA === 'unknown') return 1;
+    if (dateB === 'unknown') return -1;
+
+    return dateA.localeCompare(dateB);
+  });
+
+  // Render New Bookings and Appointment Updates together by scheduled date.
+  const bookingAndUpdateSections = bookingUpdateDates.map(date => {
+    const newItems = newAppointmentsByDate.get(date) || [];
+    const updateItems = appointmentUpdatesByDate.get(date) || [];
+
+    const dateLabel = date === 'unknown'
+      ? 'Date unavailable'
+      : getAppointmentDateLabel(date);
+
+    const newBookingsSection = newItems.length ? `
+      <section class="appointment-period-group">
+
+        <div class="appointment-date-heading">
+          <h3>New Bookings · ${escape(dateLabel)}</h3>
+          <span>
+            ${newItems.length}
+            ${newItems.length === 1 ? 'new appointment' : 'new appointments'}
+          </span>
+        </div>
+
+        <div class="appointment-date-cards">
+          ${newItems.map(renderAppointmentCard).join('')}
+        </div>
+
+      </section>
+    ` : '';
+
+    const updatesSection = updateItems.length ? `
+      <section class="appointment-period-group appointment-updates-section">
+
+        <div class="appointment-date-heading">
+          <h3>Appointment Updates · ${escape(dateLabel)}</h3>
+          <span>
+            ${updateItems.length}
+            ${updateItems.length === 1 ? 'appointment update' : 'appointment updates'}
+          </span>
+        </div>
+
+        <div class="appointment-date-cards">
+          ${updateItems.map(renderAppointmentCard).join('')}
+        </div>
+
+      </section>
+    ` : '';
+
+    return `
+      ${newBookingsSection}
+      ${updatesSection}
+    `;
+  }).join('');
 
   // Group regular appointments by today, upcoming, and past dates.
   const groups = {
@@ -885,96 +962,10 @@ function renderAppointments() {
   });
 
   // Sort regular appointments within each date by appointment time.
-  const sortByTime = (items) => {
-    items.sort((a, b) =>
-      getAppointmentTimeValue(a.timeSlot) -
-      getAppointmentTimeValue(b.timeSlot)
-    );
-  };
-
   sortByTime(groups.today);
 
   groups.upcoming.forEach(sortByTime);
   groups.past.forEach(sortByTime);
-
-  // Group cancellation updates by their scheduled appointment date.
-  const appointmentUpdatesByDate = new Map();
-
-  appointmentUpdates.forEach(apt => {
-    const dateKey = getAppointmentDateKey(apt.appointmentDate) || 'unknown';
-
-    if (!appointmentUpdatesByDate.has(dateKey)) {
-      appointmentUpdatesByDate.set(dateKey, []);
-    }
-
-    appointmentUpdatesByDate.get(dateKey).push(apt);
-  });
-
-  // Sort cancellation updates within each date by appointment time.
-  appointmentUpdatesByDate.forEach(sortByTime);
-
-  // Render cancellation updates with a separate heading for each date.
-  const appointmentUpdatesSection = Array.from(appointmentUpdatesByDate.entries())
-    .sort(([dateA], [dateB]) => {
-      if (dateA === 'unknown') return 1;
-      if (dateB === 'unknown') return -1;
-
-      return dateB.localeCompare(dateA);
-    })
-    .map(([date, dateItems]) => {
-      let heading = 'Appointment Updates';
-
-      if (date === today) {
-        const shortDate = new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
-          weekday: 'short',
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric'
-        });
-
-        heading += ` · Today · ${shortDate}`;
-      } else if (date === 'unknown') {
-        heading += ' · Date unavailable';
-      } else {
-        heading += ` · ${getAppointmentDateLabel(date)}`;
-      }
-
-      return `
-        <section class="appointment-period-group appointment-updates-section">
-
-          <div class="appointment-date-heading">
-            <h3>${escape(heading)}</h3>
-            <span>
-              ${dateItems.length}
-              ${dateItems.length === 1 ? 'appointment update' : 'appointment updates'}
-            </span>
-          </div>
-
-          <div class="appointment-date-cards">
-            ${dateItems.map(renderAppointmentCard).join('')}
-          </div>
-
-        </section>
-      `;
-    }).join('');
-
-  // Render new bookings, with a separate heading for each date.
-  const newAppointmentsSection = Array.from(newAppointmentsByDate.entries())
-    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-    .map(([date, dateItems]) => `
-      <section class="appointment-period-group">
-
-        <div class="appointment-date-heading">
-          <h3>New Bookings · ${date === 'unknown' ? 'Date unavailable' : escape(getAppointmentDateLabel(date))}</h3>
-          <span>${dateItems.length} ${dateItems.length === 1 ? 'new appointment' : 'new appointments'}</span>
-        </div>
-
-        <div class="appointment-date-cards">
-          ${dateItems.map(renderAppointmentCard).join('')}
-        </div>
-
-      </section>
-    `).join('');
 
   // Render each regular date group.
   const renderDateGroups = (dateGroups, period) => {
@@ -1018,8 +1009,7 @@ function renderAppointments() {
 
   // Render all sections in order.
   container.innerHTML = `
-    ${newAppointmentsSection}
-    ${appointmentUpdatesSection}
+    ${bookingAndUpdateSections}
     ${todaySection}
     ${renderDateGroups(groups.upcoming, 'upcoming')}
     ${renderDateGroups(groups.past, 'past')}
@@ -1120,8 +1110,7 @@ window.adminCheckIn = async (id) => {
       checkedInAt: new Date().toISOString()
     });
 
-    Toast.success(`Patient ${res.queueItem.patientName} checked in! Queue Ticket ${res.queueNumber} issued.`);
-
+    Toast.success(`Queue ticket Q-${String(res.queueNumber).padStart(3, '0')} has been issued to ${res.queueItem.patientName}.`);    
     AdminSidebar.render();
   } catch (error) {
     console.error('[Appointments] Check-in failed:', error);
