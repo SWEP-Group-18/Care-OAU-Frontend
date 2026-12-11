@@ -18,6 +18,10 @@ import { socket } from '../core/socket.js';
 let activeFilter = 'all';
 const recentlyUpdatedAppointments = new Set();
 
+function getAppointmentIdentity(appointment) {
+    return appointment.publicId || appointment.id;
+}
+
 function getAppointmentStatusTimestamp(appointment) {
     const timestamp = appointment.updatedAt || appointment.createdAt;
     return timestamp ? new Date(timestamp).getTime() || 0 : 0;
@@ -53,7 +57,11 @@ function handleAppointmentUpdated(data) {
 
     if (!appointment) return;
 
-    recentlyUpdatedAppointments.add(appointment.publicId);
+    const appointmentId = getAppointmentIdentity(appointment);
+
+    if (appointmentId) {
+        recentlyUpdatedAppointments.add(appointmentId);
+    }
 
     const status = getAppointmentStatusKey(appointment.status);
 
@@ -71,24 +79,24 @@ function handleAppointmentUpdated(data) {
             break;
 
         case 'checked_in': {
-          const queueNumber = appointment.queue?.queueNumber || appointment.queueNumber;
+            const queueNumber = appointment.queue?.queueNumber || appointment.queueNumber;
 
-          const queueTicket = queueNumber
-              ? `Q-${String(queueNumber).padStart(3, '0')}`
-              : null;
+            const queueTicket = queueNumber
+                ? `Q-${String(queueNumber).padStart(3, '0')}`
+                : null;
 
-          Toast.success(
-              queueTicket
-                  ? `Your appointment has been checked in! Your queue ticket is ${queueTicket}. Please wait for your turn.`
-                  : 'Your appointment has been checked in successfully!'
-          );
-          break;
+            Toast.success(
+                queueTicket
+                    ? `Your appointment has been checked in! Your queue ticket is ${queueTicket}. Please wait for your turn.`
+                    : 'Your appointment has been checked in successfully!'
+            );
+            break;
         }
 
         case 'completed':
             Toast.success('Your appointment has been completed!');
             break;
-        
+
         case 'no_show':
             Toast.warning('You have been marked as No Show for this appointment.');
             break;
@@ -100,7 +108,6 @@ function handleAppointmentUpdated(data) {
 export function initializeMyAppointments() {
     if (!Navigation.requireAuth('student')) return;
 
-    activeFilter = 'all';
     initStatusTabs();
 
     socket.off('appointment:updated', handleAppointmentUpdated);
@@ -113,7 +120,6 @@ export function initializeMyAppointments() {
 }
 
 export function destroyMyAppointments() {
-    socket.off('appointment:updated', handleAppointmentUpdated);
     window.removeEventListener('storage', handleAppointmentsStorage);
 }
 
@@ -124,21 +130,34 @@ function handleAppointmentsStorage(event) {
 }
 
 function initStatusTabs() {
-  const container = document.getElementById('appointment-status-tabs');
-  if (!container) return;
+    const container = document.getElementById('appointment-status-tabs');
+    const tabs = container.querySelectorAll('.tab-filter-btn');
 
-  container.querySelectorAll('.tab-filter-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.filter === 'all');
-  });
+    container.classList.add('filters-restoring');
 
-  container.querySelectorAll('.tab-filter-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      container.querySelectorAll('.tab-filter-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      activeFilter = btn.dataset.filter;
-      loadAppointments();
+    tabs.forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.filter === activeFilter);
+
+        tab.addEventListener('click', () => {
+            const filter = tab.dataset.filter;
+
+            if (activeFilter === filter) return;
+
+            activeFilter = filter;
+
+            tabs.forEach(item => {
+                item.classList.toggle('active', item.dataset.filter === activeFilter);
+            });
+
+            loadAppointments();
+        });
     });
-  });
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            container.classList.remove('filters-restoring');
+        });
+    });
 }
 
 function truncateAtWord(text, maxLength) {
@@ -255,23 +274,24 @@ async function loadAppointments() {
       const isPendingStatus = apt.status === 'Pending' || apt.status === 'Pending Approval';
       const canCancel = isPendingStatus || apt.status === 'Approved';
       const displayId = apt.referenceNo || apt.publicId || apt.id;
-      const hasBeenUpdated = recentlyUpdatedAppointments.has(apt.publicId);
-      
-      const statusClass = hasBeenUpdated
-          ? getAppointmentStatusClass(apt.status)
-          : '';
+      const hasBeenUpdated = recentlyUpdatedAppointments.has(
+          getAppointmentIdentity(apt)
+      );
 
-      return `<article class="appointment-list-card ${statusClass}">
-        <div class="appointment-list-top">
-          <div>
-              <div class="appointment-status-group">
-                  ${Utils.getStatusBadge(apt.status)}
-                  ${apt.queueNumber ? `
-                      <span class="appointment-queue-ticket">
-                          Q-${String(apt.queueNumber).padStart(3, '0')}
-                      </span>
-                  ` : ''}
-              </div>
+      return `<article class="appointment-list-card ${hasBeenUpdated ? 'appointment-recently-updated' : ''}">
+      <div class="appointment-list-top">
+        <div>
+            <div class="appointment-status-group">
+                ${Utils.getStatusBadge(apt.status)}
+                ${apt.queueNumber ? `
+                    <span class="appointment-queue-ticket">
+                        Q-${String(apt.queueNumber).padStart(3, '0')}
+                    </span>
+                ` : ''}
+                ${hasBeenUpdated ? `
+                    <span class="appointment-new-badge">New</span>
+                ` : ''}
+            </div>
               <h2>${Utils.escapeHtml(apt.serviceName || 'General Medical Consultation')}</h2>
               <p>Booking reference  -  ${Utils.escapeHtml(displayId)}</p>
         </div>

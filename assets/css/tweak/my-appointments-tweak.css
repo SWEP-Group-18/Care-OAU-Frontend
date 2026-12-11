@@ -440,5 +440,39 @@
     border: 1px solid #962224;
 }
 
+/* =========================================
+   NEW APPOINTMENT BADGE
+========================================= */
 
+.appointment-new-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 5px;
+    background: #CCFBF1;
+    color: #0F766E;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    animation: appointmentNewFadeIn 0.35s ease both;
+}
 
+@keyframes appointmentNewFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Prevent filter animation during page restoration */
+#appointment-status-tabs.filters-restoring .tab-filter-btn {
+    transition: none !important;
+}
