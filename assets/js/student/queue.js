@@ -7,34 +7,54 @@ import { Navigation } from '../core/navigation.js';
 
 import { QueueService } from '../services/queue-service.js';
 import { AppointmentService } from '../services/appointment-service.js';
-import { StudentSidebar } from '../components/student-sidebar.js';
-import { Header } from '../components/header.js';
 import { Storage } from '../core/storage.js';
 import { APP_CONFIG } from '../core/config.js';
 import { Toast } from '../components/toast.js';
-import { SyncManager } from '../core/sync-manager.js';
 import { socket } from '../core/socket.js';
 
-document.addEventListener('DOMContentLoaded', async () => {
-  if (!Navigation.requireAuth('student')) return;
-  Header.render('Real-time Queue Tracking');
-  StudentSidebar.render();
+let isQueuePageActive = false;
+let queueLoadVersion = 0;
+let refreshButton = null;
 
-  await loadQueueTracker();
+export async function initializeQueueTracker() {
+  if (!Navigation.requireAuth('student')) return;
+
+  isQueuePageActive = true;
+
+  socket.off('queue:created', handleQueueCreated);
+  socket.off('queue:updated', handleQueueUpdated);
 
   socket.on('queue:created', handleQueueCreated);
   socket.on('queue:updated', handleQueueUpdated);
 
-  const refreshBtn = document.getElementById('btn-refresh-queue');
-  if (refreshBtn) {
-    refreshBtn.addEventListener('click', () => {
-      Toast.info('Refreshing live queue position...');
-      loadQueueTracker();
-    });
-  }
-});
+  refreshButton = document.getElementById('btn-refresh-queue');
+
+  refreshButton?.addEventListener('click', handleRefreshQueue);
+
+  await loadQueueTracker();
+}
+
+export function destroyQueueTracker() {
+  isQueuePageActive = false;
+  queueLoadVersion++;
+
+  socket.off('queue:created', handleQueueCreated);
+  socket.off('queue:updated', handleQueueUpdated);
+
+  refreshButton?.removeEventListener('click', handleRefreshQueue);
+  refreshButton = null;
+}
+
+function handleRefreshQueue() {
+  if (!isQueuePageActive) return;
+
+  Toast.info('Refreshing live queue position...');
+  loadQueueTracker();
+}
 
 function handleQueueCreated(data) {
+    if (!isQueuePageActive) return;
+
     const queue = data?.queue;
 
     if (!queue) return;
@@ -53,6 +73,8 @@ function handleQueueCreated(data) {
 }
 
 function handleQueueUpdated(data) {
+    if (!isQueuePageActive) return;
+
     const queue = data?.queue;
 
     if (!queue) return;
@@ -137,6 +159,13 @@ function formatEstimatedWait(minutes, status) {
 }
 
 async function loadQueueTracker() {
+  if (!isQueuePageActive) return;
+
+  const currentLoad = ++queueLoadVersion;
+
+  const isCurrentLoad = () =>
+    isQueuePageActive && currentLoad === queueLoadVersion;
+
   const container = document.getElementById('queue-display-container');
   if (!container) return;
 
@@ -144,6 +173,8 @@ async function loadQueueTracker() {
     const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
 
     if (!user?.id) {
+      if (!isCurrentLoad()) return;
+
       container.innerHTML = `
         <section class="queue-empty-state">
           <h3>Unable to load your queue</h3>
@@ -155,12 +186,17 @@ async function loadQueueTracker() {
 
     const activeTicket = await QueueService.getStudentActiveTicket();
 
+    if (!isCurrentLoad()) return;
+
     if (!activeTicket) {
       container.dataset.queueTicketId = '';
       container.dataset.queueStatus = '';
       container.dataset.queueCurrentStep = '';
 
       const appointments = await AppointmentService.getStudentAppointments(user.id);
+
+      if (!isCurrentLoad()) return;
+
       const approvedApt = appointments.find(a => a.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED);
 
       container.innerHTML = `
@@ -307,7 +343,8 @@ async function loadQueueTracker() {
       const isNewCurrent = isCurrent && isStatusChanged;
 
       return `
-        <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''} ${isNewCurrent ? 'is-new-current' : ''} ${isCurrent && status === 'no_show' ? 'is-no-show' : ''} ${isCurrent && status === 'cancelled' ? 'is-cancelled' : ''}">          <span class="queue-step-number">${stepNumber}</span>
+        <div class="queue-progress-step ${isCompleted ? 'is-completed' : ''} ${isCurrent ? 'is-current' : ''} ${isNewCurrent ? 'is-new-current' : ''} ${isCurrent && status === 'no_show' ? 'is-no-show' : ''} ${isCurrent && status === 'cancelled' ? 'is-cancelled' : ''}">
+          <span class="queue-step-number">${stepNumber}</span>
           <span class="queue-step-label">${step}</span>
             ${isCompleted
               ? `<span class="queue-step-done ${isNew ? 'is-new' : ''}" aria-label="Done">
@@ -326,7 +363,7 @@ async function loadQueueTracker() {
     const isQueueEnded = ["completed", "cancelled", "no_show"].includes(status);
 
     const endedClass = isQueueEnded ? "queue-live-pill-cancelled" : "";
-    
+
     container.innerHTML = `
       <section class="queue-status-card ${isFirstRender ? 'is-first-render' : ''}" aria-live="polite">
 
@@ -413,6 +450,8 @@ async function loadQueueTracker() {
     container.dataset.queueCurrentStep = currentStatus.currentStep;
 
   } catch (err) {
+    if (!isCurrentLoad()) return;
+
     console.error('[QueueTracker] Failed to load queue:', err);
 
     container.innerHTML = `
@@ -423,5 +462,3 @@ async function loadQueueTracker() {
     `;
   }
 }
-
-window.addEventListener('storage', event => { if (event.key?.startsWith('care_oau_')) loadQueueTracker(); });

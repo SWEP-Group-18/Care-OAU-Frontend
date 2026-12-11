@@ -28,21 +28,37 @@ let skippedStep3 = false;
 let earliestMatchedDoctor = null;
 let hasServiceDoctors = false;
 
-async function initBookingWizard() {
+export async function initializeBookingWizard() {
   if (!Navigation.requireAuth('student')) return;
 
-  Header.render('Book an Appointment');
-  StudentSidebar.render();
+  // Reset wizard state whenever the page is initialized.
+  currentStep = 1;
+  selectedServiceObj = null;
+  selectedDoctorObj = null;
+  isEarliestDoctor = true;
+  selectedDateStr = '';
+  selectedTimeStr = '';
+  referralCode = '';
+  skippedStep3 = false;
+  earliestMatchedDoctor = null;
+  hasServiceDoctors = false;
 
   await initServices();
   bindNavigationEvents();
+
+  updateSummary();
+}
+
+export function destroyBookingWizard() {
+  // Page-specific event listeners are attached to elements
+  // inside the content container, which the router replaces.
 }
 
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initBookingWizard);
   } else {
-    initBookingWizard();
+    initializeBookingWizard();
   }
 }
 

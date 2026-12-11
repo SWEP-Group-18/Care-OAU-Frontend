@@ -97,18 +97,30 @@ function handleAppointmentUpdated(data) {
     loadAppointments();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  if (!Navigation.requireAuth('student')) return;
+export function initializeMyAppointments() {
+    if (!Navigation.requireAuth('student')) return;
 
-  Header.render('My Appointments');
-  StudentSidebar.render();
+    initStatusTabs();
 
-  initStatusTabs();
-  loadAppointments();
+    socket.off('appointment:updated', handleAppointmentUpdated);
+    socket.on('appointment:updated', handleAppointmentUpdated);
 
-  socket.on('appointment:updated', handleAppointmentUpdated);
+    window.removeEventListener('storage', handleAppointmentsStorage);
+    window.addEventListener('storage', handleAppointmentsStorage);
 
-});
+    loadAppointments();
+}
+
+export function destroyMyAppointments() {
+    socket.off('appointment:updated', handleAppointmentUpdated);
+    window.removeEventListener('storage', handleAppointmentsStorage);
+}
+
+function handleAppointmentsStorage(event) {
+    if (event.key?.startsWith('care_oau_')) {
+        loadAppointments();
+    }
+}
 
 function initStatusTabs() {
   const container = document.getElementById('appointment-status-tabs');
@@ -365,7 +377,6 @@ window.cancelAppointmentRequest = (appointmentId) => {
       Toast.success('Appointment cancelled successfully.');
 
       await loadAppointments();
-      StudentSidebar.render();
     }
   });
 };
@@ -419,5 +430,3 @@ window.viewAppointmentDetails = async (appointmentId) => {
     cancelText: 'Dismiss'
   });
 };
-
-window.addEventListener('storage', event => { if (event.key?.startsWith('care_oau_')) loadAppointments(); });

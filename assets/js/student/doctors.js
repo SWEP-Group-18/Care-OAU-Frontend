@@ -13,6 +13,7 @@ const keys = APP_CONFIG.STORAGE_KEYS;
 const seededAppointmentIds = new Set(INITIAL_APPOINTMENTS.map(appointment => appointment.id));
 let selectedDate = localDate();
 let specialty = 'All';
+let doctorsStorageHandler = null;
 const escape = value => Utils.escapeHtml(String(value ?? ''));
 const specialtyOf = doctor => doctor.specialization || doctor.specialty || 'General Medicine';
 const dayOf = date => new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
@@ -201,10 +202,8 @@ async function fetchAndDisplayDoctors() {
   renderDoctors();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+export function initializeDoctors() {
   if (!Navigation.requireAuth('student')) return;
-  Header.render('Doctor Availability');
-  StudentSidebar.render();
   const dateInput = document.getElementById('filter-date');
   dateInput.min = selectedDate;
   dateInput.value = selectedDate;
@@ -220,11 +219,12 @@ document.addEventListener('DOMContentLoaded', () => {
     specialty = event.target.value;
     renderDoctors();
   });
-  window.addEventListener('storage', event => {
+  doctorsStorageHandler = event => {
     if ([keys.DOCTORS, keys.SERVICES, keys.APPOINTMENTS].includes(event.key) || event.key === null) {
       fetchAndDisplayDoctors();
     }
-  });
+  };
+  window.addEventListener('storage', doctorsStorageHandler);
 
   const gridBtn = document.getElementById('view-grid');
   const listBtn = document.getElementById('view-list');
@@ -243,4 +243,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   fetchAndDisplayDoctors();
-});
+}
+
+export function destroyDoctors() {
+  if (doctorsStorageHandler) {
+    window.removeEventListener('storage', doctorsStorageHandler);
+    doctorsStorageHandler = null;
+  }
+}

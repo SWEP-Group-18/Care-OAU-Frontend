@@ -19,7 +19,10 @@ import { SyncManager } from '../core/sync-manager.js';
 
 let dashboardPoller = null;
 
-document.addEventListener('DOMContentLoaded', () => {
+/**
+ * Initialize student dashboard.
+ */
+export function initializeDashboard() {
   if (!Navigation.requireAuth('student')) return;
   DoctorService.purgeLegacyDemoDoctors();
   let user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
@@ -54,9 +57,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Render navigation & top header
-  Header.render('Student Healthcare Dashboard');
-  StudentSidebar.render();
 
   // Set greeting & current date eyebrow
   renderWelcomeRow(user);
@@ -71,7 +71,23 @@ document.addEventListener('DOMContentLoaded', () => {
     immediate: false
   });
   dashboardPoller.start();
-});
+
+  window.addEventListener('storage', handleDashboardStorage);
+}
+
+/**
+ * Clean up dashboard resources before leaving the page.
+ */
+export function destroyDashboard() {
+  dashboardPoller?.stop();
+  dashboardPoller = null;
+
+  window.removeEventListener('storage', handleDashboardStorage);
+}
+
+function handleDashboardStorage(event) {
+  if (event.key?.startsWith('care_oau_')) loadDashboardData();
+}
 
 function renderWelcomeRow(user) {
   const dateEyebrow = document.getElementById('dashboard-date-eyebrow');
@@ -218,7 +234,7 @@ function renderUpcomingAppointment(appointments) {
             ${activeAppt.timeSlot || '10:30 AM'}
           </span>
           <span>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
               <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
             </svg>
@@ -303,6 +319,3 @@ function renderQueueStatus(queue, appointments) {
     </div>
   `;
 }
-
-window.addEventListener('storage', event => { if (event.key?.startsWith('care_oau_')) loadDashboardData(); });
-
