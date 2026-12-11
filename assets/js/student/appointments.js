@@ -100,6 +100,7 @@ function handleAppointmentUpdated(data) {
 export function initializeMyAppointments() {
     if (!Navigation.requireAuth('student')) return;
 
+    activeFilter = 'all';
     initStatusTabs();
 
     socket.off('appointment:updated', handleAppointmentUpdated);
@@ -126,15 +127,9 @@ function initStatusTabs() {
   const container = document.getElementById('appointment-status-tabs');
   if (!container) return;
 
-  const urlTab = new URLSearchParams(window.location.search).get('tab');
-  if (urlTab) {
-    const matchingBtn = container.querySelector(`[data-filter="${urlTab}"]`);
-    if (matchingBtn) {
-      container.querySelectorAll('.tab-filter-btn').forEach(b => b.classList.remove('active'));
-      matchingBtn.classList.add('active');
-      activeFilter = urlTab;
-    }
-  }
+  container.querySelectorAll('.tab-filter-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filter === 'all');
+  });
 
   container.querySelectorAll('.tab-filter-btn').forEach(btn => {
     btn.addEventListener('click', () => {
