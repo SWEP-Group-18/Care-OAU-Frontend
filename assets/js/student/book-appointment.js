@@ -54,14 +54,6 @@ export function destroyBookingWizard() {
   // inside the content container, which the router replaces.
 }
 
-if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initBookingWizard);
-  } else {
-    initializeBookingWizard();
-  }
-}
-
 function initDates(targetDateStr = null) {
   const dates = [];
   const today = new Date();
