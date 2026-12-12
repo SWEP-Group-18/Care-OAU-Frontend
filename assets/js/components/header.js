@@ -22,60 +22,41 @@ export const Header = {
     const logoSrc = isInSubDir ? '../assets/images/oau-logo.png' : 'assets/images/oau-logo.png';
     const homeHref = user.role === 'admin' ? 'dashboard.html' : 'dashboard.html';
 
-    headerContainer.innerHTML = `
-      <div class="header-left">
-        <a href="${homeHref}" class="header-logo-link" aria-label="Care-OAU Dashboard">
-          <img src="${logoSrc}" alt="OAU Crest" class="header-oau-logo">
-        </a>
-        <div class="header-title-box">
-          <span class="header-brand-title">Care-OAU</span>
-          <span class="header-subtitle page-title">${title}</span>
-        </div>
-      </div>
+    // Update existing header content without replacing its markup
+    const pageTitle = headerContainer.querySelector('.page-title');
+    const logoLink = headerContainer.querySelector('.header-logo-link');
+    const logo = headerContainer.querySelector('.header-oau-logo');
+    const userAvatar = headerContainer.querySelector('.user-avatar');
+    const userName = headerContainer.querySelector('.header-user-name');
+    const accountUserName = headerContainer.querySelector('.dropdown-user-header .text-bold');
+    const accountUserId = headerContainer.querySelector('.dropdown-user-header .text-xs:not(.text-bold)');
 
-      <div class="header-right">
-        <div class="dropdown">
-          <button class="btn btn-ghost btn-sm header-user-btn" data-dropdown-toggle aria-label="Account menu" aria-expanded="false" aria-controls="account-menu" style="display: flex; align-items: center; gap: 8px;">
-            <div class="user-avatar" style="width: 32px; height: 32px; font-size: 13px; font-weight: 700; background: #E5AE32; color: #07183D;">
-              ${(user.name || 'U').charAt(0).toUpperCase()}
-            </div>
-            <span class="text-sm text-semibold header-user-name" style="color: #FFFFFF;">
-              ${Utils.escapeHtml(user.name)}
-            </span>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#E5AE32" stroke-width="2.5">
-              <polyline points="6 9 12 15 18 9"></polyline>
-            </svg>
-          </button>
+    if (pageTitle) pageTitle.textContent = title;
+    if (logoLink) logoLink.href = homeHref;
+    if (logo) logo.src = logoSrc;
+    if (userAvatar) userAvatar.textContent = (user.name || 'U').charAt(0).toUpperCase();
+    if (userName) userName.textContent = user.name || 'User';
+    if (accountUserName) accountUserName.textContent = user.name || 'User';
+    if (accountUserId) accountUserId.textContent = user.matricNo || user.staffId || user.email || '';
 
-          <div class="dropdown-menu" id="account-menu">
-            <div class="dropdown-user-header" style="padding: 12px 16px; border-bottom: 1px solid var(--color-border); background: #f8fafc !important; background-color: #f8fafc !important;">
-              <div class="text-xs text-bold" style="font-weight: 700; color: #0B2459; font-size: 13px;">${Utils.escapeHtml(user.name)}</div>
-              <div class="text-xs" style="color: #64748b; font-size: 11px; margin-top: 2px;">${Utils.escapeHtml(user.matricNo || user.staffId || user.email || '')}</div>
-            </div>
-            ${user.role === 'student' ? '<a href="profile.html" class="dropdown-item">View Profile</a><a href="profile.html#change-password" class="dropdown-item">Change Password</a>' : '<button type="button" class="dropdown-item" id="staff-view-profile">View Profile</button><button type="button" class="dropdown-item" id="staff-change-password">Change Password</button>'}
-            <a href="#" class="dropdown-item" id="header-logout-btn">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-                <polyline points="16 17 21 12 16 7"></polyline>
-                <line x1="21" y1="12" x2="9" y2="12"></line>
-              </svg>
-              <span>Sign Out</span>
-            </a>
-          </div>
-        </div>
-      </div>
-    `;
+    // Hook up staff account actions
+    const staffViewProfile = headerContainer.querySelector('#staff-view-profile');
+    if (staffViewProfile) {
+      staffViewProfile.onclick = () => openStaffAccount();
+    }
 
-    headerContainer.querySelector('#staff-view-profile')?.addEventListener('click', () => openStaffAccount());
-    headerContainer.querySelector('#staff-change-password')?.addEventListener('click', () => openStaffAccount({ password: true }));
+    const staffChangePassword = headerContainer.querySelector('#staff-change-password');
+    if (staffChangePassword) {
+      staffChangePassword.onclick = () => openStaffAccount({ password: true });
+    }
 
     // Hook up logout
     const logoutBtn = headerContainer.querySelector('#header-logout-btn');
     if (logoutBtn) {
-      logoutBtn.addEventListener('click', (e) => {
+      logoutBtn.onclick = (e) => {
         e.preventDefault();
         Navigation.logout();
-      });
+      };
     }
 
     // Initialize dropdown toggle behavior (user menu, etc.)
