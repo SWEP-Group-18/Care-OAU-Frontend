@@ -96,7 +96,8 @@ function highlightPendingRoute(url) {
     '.sidebar-nav .sidebar-link, .mobile-tab-nav .mobile-tab-link'
   ).forEach(link => {
     const linkUrl = new URL(link.href, window.location.href);
-    const isActive = linkUrl.pathname === targetUrl.pathname;
+    const isActive = linkUrl.pathname.replace(/\.html$/, '') ===
+                     targetUrl.pathname.replace(/\.html$/, '');
     const isMobileTab = link.classList.contains('mobile-tab-link');
 
     link.classList.toggle('active', isActive);
@@ -247,8 +248,15 @@ async function navigate(
   explicitClick = false,
   forceNavigation = false
 ) {
-  const targetUrl = new URL(url, window.location.href);
+  const requestUrl = new URL(url, window.location.href);
+  const targetUrl = new URL(requestUrl);
+
   targetUrl.pathname = targetUrl.pathname.replace(/\.html$/, '');
+
+  if (!requestUrl.pathname.endsWith('.html')) {
+    requestUrl.pathname += '.html';
+  }
+
   const route = getRoute(targetUrl.href);
 
   if (!route) {
@@ -269,7 +277,7 @@ async function navigate(
   highlightPendingRoute(targetUrl.href);
 
   try {
-    const response = await fetch(targetUrl.href);
+    const response = await fetch(requestUrl.href);
 
     if (!response.ok) {
       throw new Error(`Page request failed: ${response.status}`);
@@ -293,7 +301,7 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    await updatePageStyles(pageDocument, targetUrl.href);
+    await updatePageStyles(pageDocument, requestUrl.href);
 
     if (currentNavigation !== navigationVersion) return;
 
@@ -347,7 +355,7 @@ function handleNavigationClick(event) {
 
   event.preventDefault();
 
-// Immediately update the desktop and mobile navigation.
+  // Immediately update the desktop and mobile navigation.
   highlightPendingRoute(targetUrl.href);
 
   navigate(targetUrl.href, true, true);
