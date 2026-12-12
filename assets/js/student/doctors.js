@@ -56,8 +56,9 @@ function doctorState(doctor) {
     ...status,
     remaining: Number(doctor.appointmentSlots?.remaining ?? 0),
     next: doctor.nextAvailable || null,
-    isAvailable: doctor.isAvailable === true
-  };
+    isAvailable: doctor.isAvailable === true &&
+      !['off_duty', 'on_leave'].includes(String(doctor.status || '').toLowerCase())
+    };
 }
 
 function renderCard(doctor) {
@@ -95,10 +96,22 @@ function renderCard(doctor) {
       <div><dt>Appointment slots</dt><dd class="availability-slots ${state.remaining ? '' : 'availability-slots--empty'}">${state.remaining} ${state.remaining === 1 ? 'slot' : 'slots'} left</dd></div>
       <div><dt>Next available</dt><dd>${escape(nextLabel)}</dd></div>
     </dl>
-    <div class="availability-actions">
+        <div class="availability-actions">
       ${state.isAvailable
-        ? `<a class="button button-primary" href="${escape(href(selectedDate))}" aria-label="Book appointment with ${escape(doctor.name)}">Book Appointment <span aria-hidden="true">↗</span></a>`
-        : `<button class="button button-secondary" disabled>${state.remaining === 0 ? 'No slots remaining' : 'Unavailable for this date'}</button>${state.next ? `<a class="availability-next" href="${escape(href(state.next.date))}" aria-label="View next availability for ${escape(doctor.name)}">View next availability <span aria-hidden="true">→</span></a>` : '<span class="availability-next-note">Please check back for schedule updates.</span>'}`}
+        ? `<a class="button button-primary" href="${escape(href(selectedDate))}" aria-label="Book appointment with ${escape(doctor.name)}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2"/>
+              <path d="M16 2v4M8 2v4M3 10h18"/>
+            </svg>
+            Book Appointment
+          </a>`
+        : `<button class="button button-primary" disabled aria-disabled="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2"/>
+              <path d="M16 2v4M8 2v4M3 10h18"/>
+            </svg>
+            Book Appointment
+          </button>`}
     </div>
   </article>`;
 }
@@ -225,6 +238,12 @@ export function initializeDoctors() {
   const gridBtn = document.getElementById('view-grid');
   const listBtn = document.getElementById('view-list');
   const grid = document.getElementById('doctor-list');
+  if (gridBtn && listBtn && grid) {
+    grid.classList.add('list-view');
+    listBtn.setAttribute('aria-pressed', 'true');
+    gridBtn.setAttribute('aria-pressed', 'false');
+  }
+  
   if (gridBtn && listBtn && grid) {
     gridBtn.addEventListener('click', () => {
       grid.classList.remove('list-view');
