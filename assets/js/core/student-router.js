@@ -82,16 +82,19 @@ function getRoute(url = window.location.href) {
 function highlightPendingRoute(url) {
   const targetUrl = new URL(url, window.location.href);
 
-  document.querySelectorAll('.sidebar-nav .sidebar-link').forEach(link => {
+  document.querySelectorAll(
+    '.sidebar-nav .sidebar-link, .mobile-tab-nav .mobile-tab-link'
+  ).forEach(link => {
     const linkUrl = new URL(link.href, window.location.href);
     const isActive = linkUrl.pathname === targetUrl.pathname;
+    const isMobileTab = link.classList.contains('mobile-tab-link');
 
     link.classList.toggle('active', isActive);
 
     if (isActive) {
       link.setAttribute('aria-current', 'page');
 
-      if (!link.querySelector('.active-indicator')) {
+      if (!isMobileTab && !link.querySelector('.active-indicator')) {
         const indicator = document.createElement('i');
         indicator.className = 'active-indicator';
         link.appendChild(indicator);
