@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -78,76 +79,76 @@
         </div>
       </div>
 
+      <!-- ADD / EDIT DOCTOR MODAL DIALOG -->
+      <div class="modal-backdrop" id="doctor-form-modal">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width: 620px;">
+          <div class="modal-header">
+            <h3 class="modal-title" id="doctor-modal-title">Configure Physician Schedule</h3>
+            <button class="modal-close" data-modal-close>&times;</button>
+          </div>
+          <div class="modal-body">
+            <form id="form-doctor" novalidate>
+              <input type="hidden" id="doc-id">
+
+              <div class="grid grid-cols-2 gap-4">
+                <div class="form-group">
+                  <label for="doc-name" class="form-label">Doctor Name <span class="required">*</span></label>
+                  <input type="text" id="doc-name" class="form-control" placeholder="e.g. Dr. K. O. Adeleke" required>
+                  <div class="form-error"></div>
+                </div>
+
+                <div class="form-group">
+                  <label for="doc-title" class="form-label">Professional Title <span class="required">*</span></label>
+                  <input type="text" id="doc-title" class="form-control" placeholder="e.g. Senior Medical Officer" required>
+                  <div class="form-error"></div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="doc-service" class="form-label">Primary Service Department <span class="required">*</span></label>
+                <select id="doc-service" class="form-control" required>
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Duty Working Days <span class="required">*</span></label>
+                <div id="doctor-day-selector-container"></div>
+                <div id="doc-days-error" class="form-error"></div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-3">
+                <div class="form-group">
+                  <label for="doc-start-time" class="form-label">Start Time <span class="required">*</span></label>
+                  <input type="time" id="doc-start-time" class="form-control" value="08:00" required>
+                </div>
+
+                <div class="form-group">
+                  <label for="doc-end-time" class="form-label">End Time <span class="required">*</span></label>
+                  <input type="time" id="doc-end-time" class="form-control" value="16:00" required>
+                </div>
+
+                <div class="form-group">
+                  <label for="doc-capacity" class="form-label">Daily Patient Limit <span class="required">*</span></label>
+                  <input type="number" id="doc-capacity" class="form-control" min="5" max="100" value="25" required>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="doc-room" class="form-label">Consulting Room</label>
+                <input type="text" id="doc-room" class="form-control" placeholder="e.g. Consulting Room 3">
+              </div>
+
+              <div class="modal-footer" style="padding-left: 0; padding-right: 0; margin-top: var(--space-4);">
+                <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+                <button type="submit" class="btn btn-teal" id="btn-save-doctor">Save Schedule & Capacity</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
     </main>
-  </div>
-
-  <!-- ADD / EDIT DOCTOR MODAL DIALOG -->
-  <div class="modal-backdrop" id="doctor-form-modal">
-    <div class="modal" role="dialog" aria-modal="true" style="max-width: 620px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="doctor-modal-title">Configure Physician Schedule</h3>
-        <button class="modal-close" data-modal-close>&times;</button>
-      </div>
-      <div class="modal-body">
-        <form id="form-doctor" novalidate>
-          <input type="hidden" id="doc-id">
-
-          <div class="grid grid-cols-2 gap-4">
-            <div class="form-group">
-              <label for="doc-name" class="form-label">Doctor Name <span class="required">*</span></label>
-              <input type="text" id="doc-name" class="form-control" placeholder="e.g. Dr. K. O. Adeleke" required>
-              <div class="form-error"></div>
-            </div>
-
-            <div class="form-group">
-              <label for="doc-title" class="form-label">Professional Title <span class="required">*</span></label>
-              <input type="text" id="doc-title" class="form-control" placeholder="e.g. Senior Medical Officer" required>
-              <div class="form-error"></div>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="doc-service" class="form-label">Primary Service Department <span class="required">*</span></label>
-            <select id="doc-service" class="form-control" required>
-              <!-- Populated dynamically -->
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">Duty Working Days <span class="required">*</span></label>
-            <div id="doctor-day-selector-container"></div>
-            <div id="doc-days-error" class="form-error"></div>
-          </div>
-
-          <div class="grid grid-cols-3 gap-3">
-            <div class="form-group">
-              <label for="doc-start-time" class="form-label">Start Time <span class="required">*</span></label>
-              <input type="time" id="doc-start-time" class="form-control" value="08:00" required>
-            </div>
-
-            <div class="form-group">
-              <label for="doc-end-time" class="form-label">End Time <span class="required">*</span></label>
-              <input type="time" id="doc-end-time" class="form-control" value="16:00" required>
-            </div>
-
-            <div class="form-group">
-              <label for="doc-capacity" class="form-label">Daily Patient Limit <span class="required">*</span></label>
-              <input type="number" id="doc-capacity" class="form-control" min="5" max="100" value="25" required>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="doc-room" class="form-label">Consulting Room</label>
-            <input type="text" id="doc-room" class="form-control" placeholder="e.g. Consulting Room 3">
-          </div>
-
-          <div class="modal-footer" style="padding-left: 0; padding-right: 0; margin-top: var(--space-4);">
-            <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
-            <button type="submit" class="btn btn-teal" id="btn-save-doctor">Save Schedule & Capacity</button>
-          </div>
-        </form>
-      </div>
-    </div>
   </div>
 
   <!-- <script type="module" src="../assets/js/admin/doctors.js"></script> -->
