@@ -17,14 +17,16 @@ import { socket } from '../core/socket.js';
 
 let activeFilter = 'all';
 const recentlyUpdatedAppointments = new Set();
+let appointmentToScrollIntoView = null;
 
 function getAppointmentIdentity(appointment) {
     return appointment.publicId || appointment.id;
 }
 
-function getAppointmentStatusTimestamp(appointment) {
-    const timestamp = appointment.updatedAt || appointment.createdAt;
-    return timestamp ? new Date(timestamp).getTime() || 0 : 0;
+function getAppointmentCreatedTimestamp(appointment) {
+    return appointment.createdAt
+        ? new Date(appointment.createdAt).getTime() || 0
+        : 0;
 }
 
 function getAppointmentStatusKey(status) {
@@ -58,12 +60,29 @@ function handleAppointmentUpdated(data) {
     if (!appointment) return;
 
     const appointmentId = getAppointmentIdentity(appointment);
+    const status = getAppointmentStatusKey(appointment.status);
+
+    const cancellationSource = String(
+        appointment.cancellationSource || data.cancellationSource || ''
+    ).toLowerCase();
+
+    const isStudentCancellation =
+        status === 'cancelled' &&
+        cancellationSource === 'student';
 
     if (appointmentId) {
-        recentlyUpdatedAppointments.add(appointmentId);
-    }
 
-    const status = getAppointmentStatusKey(appointment.status);
+        if (!isStudentCancellation) {
+            // If the appointment no longer belongs to the selected filter,
+            // switch to All so the student can find the updated appointment.
+            if (!matchesAppointmentFilter(appointment, activeFilter)) {
+                activeFilter = 'all';
+                updateActiveStatusTab();
+            }
+
+            appointmentToScrollIntoView = String(appointmentId);
+        }
+    }
 
     switch (status) {
         case 'approved':
@@ -200,6 +219,42 @@ function isUpcomingAppointment(appointment) {
     return scheduledAt.getTime() >= Date.now();
 }
 
+function matchesAppointmentFilter(appointment, filter) {
+    const status = getAppointmentStatusKey(appointment.status);
+
+    switch (filter) {
+        case 'upcoming':
+            return ['pending', 'pending_approval', 'approved'].includes(status) &&
+                isUpcomingAppointment(appointment);
+
+        case 'pending':
+            return ['pending', 'pending_approval'].includes(status);
+
+        case 'approved':
+            return status === 'approved';
+
+        case 'in_progress':
+            return ['checked_in', 'in_consultation'].includes(status);
+
+        case 'history':
+            return ['completed', 'rejected', 'cancelled', 'no_show'].includes(status);
+
+        case 'all':
+        default:
+            return true;
+    }
+}
+
+function updateActiveStatusTab() {
+    const container = document.getElementById('appointment-status-tabs');
+
+    if (!container) return;
+
+    container.querySelectorAll('.tab-filter-btn').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.filter === activeFilter);
+    });
+}
+
 async function loadAppointments() {
   const tbody = document.getElementById('appointments-tbody');
   if (!tbody) return;
@@ -208,9 +263,8 @@ async function loadAppointments() {
     const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
     const appointments = await AppointmentService.getStudentAppointments(user?.id);
     appointments.sort((a, b) =>
-        getAppointmentStatusTimestamp(b) - getAppointmentStatusTimestamp(a)
+      getAppointmentCreatedTimestamp(b) - getAppointmentCreatedTimestamp(a)
     );
-
     const filtered = appointments.filter(apt => {
       switch (activeFilter) {
         case 'upcoming':
@@ -265,6 +319,7 @@ async function loadAppointments() {
           </div>
         `;
       }
+      appointmentToScrollIntoView = null;
       return;
     }
 
@@ -278,7 +333,10 @@ async function loadAppointments() {
           getAppointmentIdentity(apt)
       );
 
-      return `<article class="appointment-list-card ${hasBeenUpdated ? 'appointment-recently-updated' : ''}">
+      return `<article
+          class="appointment-list-card ${hasBeenUpdated ? 'appointment-recently-updated' : ''}"
+          data-appointment-id="${Utils.escapeHtml(String(getAppointmentIdentity(apt)))}"
+      >
       <div class="appointment-list-top">
         <div>
             <div class="appointment-status-group">
@@ -339,6 +397,25 @@ async function loadAppointments() {
         </article>`;
 
     }).join('');
+
+        // Scroll to the appointment updated by an admin.
+    if (appointmentToScrollIntoView) {
+        const targetId = appointmentToScrollIntoView;
+        appointmentToScrollIntoView = null;
+
+        const updatedCard = Array.from(
+            tbody.querySelectorAll('.appointment-list-card')
+        ).find(card => card.dataset.appointmentId === targetId);
+
+        if (updatedCard) {
+            requestAnimationFrame(() => {
+                updatedCard.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+            });
+        }
+    }
   } catch (err) {
     console.error('[Appointments] Error loading appointments:', err);
     tbody.innerHTML = '<div class="quiet-card"><h3>Unable to load appointments</h3><p>Please check your connection and try again.</p><button type="button" class="btn btn-outline-teal" onclick="location.reload()">Retry</button></div>';
