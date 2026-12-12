@@ -587,8 +587,6 @@
   }
 }
 
-/* Keep admin navigation hidden until the complete layout is rendered. */
-.admin-layout-loading .sidebar,
-.admin-layout-loading .main-wrapper {
+body.admin-layout-loading {
   visibility: hidden;
 }

@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -17,18 +18,79 @@
   <link rel="stylesheet" href="../assets/css/responsive.css">
   <link rel="stylesheet" href="../assets/css/finishing.css">
   <link rel="stylesheet" href="../assets/css/tweak/appointment-tweak.css">
-
   <!-- meta reload remove later -->
-   <!-- <meta http-equiv="refresh" content="5"> -->
+  <!-- <meta http-equiv="refresh" content="5"> -->
 </head>
-<body class="app-layout admin-layout-loading">
+<body class="app-layout">
 
   <!-- LEFT SIDEBAR -->
-  <aside class="sidebar" role="navigation" aria-label="Staff Navigation"></aside>
+  <aside class="sidebar" role="navigation" aria-label="Staff Navigation">
+    <div class="sidebar-top">
+      <a href="dashboard.html" class="logo logo-inverse" style="text-decoration: none;">
+        <span class="logo-mark">
+          <img src="../assets/images/oau-logo.png" alt="Obafemi Awolowo University logo" class="brand-crest-img">
+        </span>
+        <span class="logo-text-wrap">
+          <strong>Care-OAU</strong>
+          <small>Hospital Staff Portal</small>
+        </span>
+      </a>
+    </div>
+
+    <div class="sidebar-section-label">Clinic Operations</div>
+
+    <nav class="sidebar-nav">
+      <a href="dashboard.html" class="sidebar-link" title="Staff Dashboard">
+        <span>Staff Dashboard</span>
+      </a>
+      <a href="appointments.html" class="sidebar-link active" title="Appointments">
+        <span>Appointments</span>
+      </a>
+      <a href="queue-management.html" class="sidebar-link" title="Queue Management">
+        <span>Queue Management</span>
+      </a>
+      <a href="doctor-management.html" class="sidebar-link" title="Doctor Scheduling">
+        <span>Doctor Scheduling</span>
+      </a>
+      <a href="service-management.html" class="sidebar-link" title="Service Management">
+        <span>Service Management</span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-profile-card">
+        <span class="avatar">DA</span>
+        <span class="profile-name">
+          <strong>Hospital Staff</strong>
+          <small>Staff Portal</small>
+        </span>
+      </div>
+      <a href="../student/dashboard.html" class="sidebar-action-btn" title="Return to Student Portal">
+        <span>Student Portal</span>
+      </a>
+      <button type="button" class="sidebar-action-btn" disabled title="Loading account controls">
+        <span>Sign out</span>
+      </button>
+    </div>
+  </aside>
 
   <!-- MAIN WRAPPER -->
   <div class="main-wrapper">
-    <header class="top-header"></header>
+    <header class="top-header">
+      <div class="header-left">
+        <a href="dashboard.html" class="header-logo-link" aria-label="Care-OAU Dashboard">
+          <img src="../assets/images/oau-logo.png" alt="OAU Crest" class="header-oau-logo">
+        </a>
+        <div class="header-title-box">
+          <span class="header-brand-title">Care-OAU</span>
+          <span class="header-subtitle page-title">Appointment Management & Check-in</span>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <span class="header-user-name">Hospital Staff</span>
+      </div>
+    </header>
 
     <main class="content-container">
       
@@ -84,6 +146,6 @@
 
   <script src="../assets/js/vendor/socket.io.min.js"></script>
   <!-- <script type="module" src="../assets/js/admin/appointments.js"></script> -->
-   <script type="module" src="../assets/js/core/admin-router.js"></script>
+  <script type="module" src="../assets/js/core/admin-router.js"></script>
 </body>
 </html>

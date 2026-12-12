@@ -1,3 +1,4 @@
+
 import { Navigation } from '../core/navigation.js';
 import { AdminSidebar } from '../components/admin-sidebar.js';
 import { Header } from '../components/header.js';
@@ -273,7 +274,6 @@ async function navigate(
 
   const currentNavigation = ++navigationVersion;
 
-  // Immediately move the sidebar indicator to the destination.
   highlightPendingRoute(targetUrl.href);
 
   try {
@@ -297,11 +297,11 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    await destroyCurrentPage();
+    await updatePageStyles(pageDocument, requestUrl.href);
 
     if (currentNavigation !== navigationVersion) return;
 
-    await updatePageStyles(pageDocument, requestUrl.href);
+    await destroyCurrentPage();
 
     if (currentNavigation !== navigationVersion) return;
 
@@ -318,7 +318,6 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    Header.render(route.headerTitle);
     Navigation.highlightActiveLink();
 
   } catch (error) {
@@ -355,7 +354,6 @@ function handleNavigationClick(event) {
 
   event.preventDefault();
 
-  // Immediately update the desktop and mobile navigation.
   highlightPendingRoute(targetUrl.href);
 
   navigate(targetUrl.href, true, true);
@@ -390,11 +388,10 @@ async function startRouter() {
   window.addEventListener('popstate', handlePopState);
 
   try {
-    // Render the shared layout before loading page-specific resources.
+    // Render the shared layout once.
     Header.render(route.headerTitle);
     AdminSidebar.render();
 
-    // Reveal the layout only after both components have been populated.
     document.body.classList.remove('admin-layout-loading');
 
     await loadSocketIO();
@@ -405,7 +402,6 @@ async function startRouter() {
 
     if (initialNavigation !== navigationVersion) return;
 
-    Header.render(route.headerTitle);
     Navigation.highlightActiveLink();
 
   } catch (error) {
