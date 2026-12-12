@@ -586,3 +586,9 @@
     padding: 16px 12px calc(116px + env(safe-area-inset-bottom, 20px));
   }
 }
+
+/* Keep admin navigation hidden until the complete layout is rendered. */
+.admin-layout-loading .sidebar,
+.admin-layout-loading .main-wrapper {
+  visibility: hidden;
+}

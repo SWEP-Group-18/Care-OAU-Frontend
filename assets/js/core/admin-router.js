@@ -371,7 +371,6 @@ async function startRouter() {
 
   if (!route) return;
 
-  // Capture the initial navigation before any asynchronous work begins.
   const initialNavigation = navigationVersion;
 
   const currentPageStyles = [
@@ -387,27 +386,26 @@ async function startRouter() {
     link.setAttribute(PAGE_STYLE_ATTRIBUTE, '');
   });
 
-  // Render the shared layout immediately.
-  // Do not wait for Socket.IO or dashboard initialization.
-  Header.render(route.headerTitle);
-  AdminSidebar.render();
-
   document.addEventListener('click', handleNavigationClick);
   window.addEventListener('popstate', handlePopState);
 
   try {
+    // Render the shared layout before loading page-specific resources.
+    Header.render(route.headerTitle);
+    AdminSidebar.render();
+
+    // Reveal the layout only after both components have been populated.
+    document.body.classList.remove('admin-layout-loading');
+
     await loadSocketIO();
 
-    // A newer navigation may have started while Socket.IO was loading.
     if (initialNavigation !== navigationVersion) return;
 
     await initializePage(route, initialNavigation);
 
-    // Never let an old startup overwrite a newer route.
     if (initialNavigation !== navigationVersion) return;
 
     Header.render(route.headerTitle);
-
     Navigation.highlightActiveLink();
 
   } catch (error) {
