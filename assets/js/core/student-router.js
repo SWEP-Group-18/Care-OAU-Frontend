@@ -392,6 +392,9 @@ async function startRouter() {
 
   if (!route) return;
 
+  // Capture the initial navigation before any asynchronous work begins.
+  const initialNavigation = navigationVersion;
+
   const currentPageStyles = [
     ...document.querySelectorAll('link[rel="stylesheet"]')
   ].filter(link => {
@@ -411,19 +414,30 @@ async function startRouter() {
   try {
     await loadSocketIO();
 
+    // A newer navigation may have started while Socket.IO was loading.
+    if (initialNavigation !== navigationVersion) return;
+
     Header.render(route.headerTitle);
     StudentSidebar.render();
 
-    await initializePage(route);
+    await initializePage(route, initialNavigation);
+
+    // Never let an old startup overwrite a newer route.
+    if (initialNavigation !== navigationVersion) return;
 
     Header.render(route.headerTitle);
 
     const { Navigation } = await import('./navigation.js');
 
+    // Navigation may have changed while navigation.js was importing.
+    if (initialNavigation !== navigationVersion) return;
+
     Navigation.highlightActiveLink();
 
   } catch (error) {
-    console.error('Student router initialization error:', error);
+    if (initialNavigation === navigationVersion) {
+      console.error('Student router initialization error:', error);
+    }
   }
 }
 
