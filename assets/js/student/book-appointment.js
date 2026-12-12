@@ -50,6 +50,8 @@ export async function initializeBookingWizard() {
     if (flowView) flowView.classList.add('hidden');
     if (successView) successView.classList.remove('hidden');
 
+    bindNavigationEvents();
+
     return;
   }
 
@@ -1448,9 +1450,11 @@ export async function restartBookingWizard() {
   if (referralInput) referralInput.value = '';
   if (agreement) agreement.checked = false;
 
+  // Show Step 1 immediately before making network requests.
+  goToStep(1);
+
   await initServices();
 
-  goToStep(1);
   updateSummary();
 }
 
