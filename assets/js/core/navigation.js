@@ -23,22 +23,36 @@ export const Navigation = {
   highlightActiveLink() {
     const currentPage = this.getCurrentPage();
     const links = document.querySelectorAll('.nav-item, .sidebar-link, .mobile-tab-link');
+
     links.forEach(link => {
       const href = link.getAttribute('href') || '';
       const linkPage = href.split('/').pop().replace('.html', '');
-      if (linkPage === currentPage) {
-        link.classList.add('active');
+      const isActive = linkPage === currentPage;
+      const currentlyActive = link.classList.contains('active');
+
+      if (isActive) {
+        if (!currentlyActive) {
+          link.classList.add('active');
+        }
+
         if (link.classList.contains('mobile-tab-link')) {
-          link.setAttribute('aria-current', 'page');
+          if (link.getAttribute('aria-current') !== 'page') {
+            link.setAttribute('aria-current', 'page');
+          }
         } else if (!link.querySelector('.active-indicator')) {
           const indicator = document.createElement('i');
           indicator.className = 'active-indicator';
           link.appendChild(indicator);
         }
       } else {
-        link.classList.remove('active');
+        if (currentlyActive) {
+          link.classList.remove('active');
+        }
+
         if (link.classList.contains('mobile-tab-link')) {
-          link.removeAttribute('aria-current');
+          if (link.hasAttribute('aria-current')) {
+            link.removeAttribute('aria-current');
+          }
         } else {
           const ind = link.querySelector('.active-indicator');
           if (ind) ind.remove();
