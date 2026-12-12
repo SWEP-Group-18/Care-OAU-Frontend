@@ -78,6 +78,25 @@ function getRoute(url = window.location.href) {
   return ROUTES[routeName] || null;
 }
 
+
+function highlightPendingRoute(url) {
+  const targetUrl = new URL(url, window.location.href);
+
+  document.querySelectorAll('.sidebar-nav .sidebar-link').forEach(link => {
+    const linkUrl = new URL(link.href, window.location.href);
+    const isActive = linkUrl.pathname === targetUrl.pathname;
+
+    link.classList.toggle('active', isActive);
+
+    if (isActive) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
+  });
+}
+
+
 async function updatePageStyles(pageDocument, pageUrl) {
   const currentStyleLoad = ++styleLoadVersion;
 
@@ -213,6 +232,9 @@ async function navigate(
 
   const currentNavigation = ++navigationVersion;
 
+  // Immediately move the sidebar indicator to the destination.
+  highlightPendingRoute(targetUrl.href);
+
   try {
     const response = await fetch(targetUrl.href);
 
@@ -273,6 +295,11 @@ async function navigate(
 
   } catch (error) {
     console.error('Student router navigation error:', error);
+
+    // Restore the actual active page if navigation fails.
+    if (currentNavigation === navigationVersion) {
+      highlightPendingRoute(window.location.href);
+    }
   }
 }
 
@@ -303,6 +330,7 @@ function handleNavigationClick(event) {
 }
 
 function handlePopState() {
+  highlightPendingRoute(window.location.href);
   navigate(window.location.href, false, false, true);
 }
 
