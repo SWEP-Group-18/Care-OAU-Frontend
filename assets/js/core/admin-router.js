@@ -43,6 +43,9 @@ let navigationVersion = 0;
 let styleLoadVersion = 0;
 let socketIOLoadPromise = null;
 
+const pageCache = new Map();
+const pageFetches = new Map();
+
 function loadSocketIO() {
   if (typeof window.io === 'function') {
     return Promise.resolve();
@@ -87,6 +90,57 @@ function getRoute(url = window.location.href) {
   const routeName = fileName.replace(/\.html$/, '');
 
   return ROUTES[routeName] || null;
+}
+
+function getPageCacheKey(url) {
+  const parsedUrl = new URL(url, window.location.href);
+
+  parsedUrl.pathname = parsedUrl.pathname.replace(/\.html$/, '');
+
+  return parsedUrl.href;
+}
+
+async function loadPageDocument(url) {
+  const cacheKey = getPageCacheKey(url);
+
+  if (pageCache.has(cacheKey)) {
+    return pageCache.get(cacheKey);
+  }
+
+  if (pageFetches.has(cacheKey)) {
+    return pageFetches.get(cacheKey);
+  }
+
+  const pageRequest = (async () => {
+    const response = await fetch(url);
+
+    if (!response.ok) {
+      throw new Error(`Page request failed: ${response.status}`);
+    }
+
+    const html = await response.text();
+
+    const parser = new DOMParser();
+    const pageDocument = parser.parseFromString(html, 'text/html');
+
+    const mainContent = pageDocument.querySelector('main.content-container');
+
+    if (!mainContent) {
+      throw new Error('Destination page is missing main.content-container.');
+    }
+
+    pageCache.set(cacheKey, pageDocument);
+
+    return pageDocument;
+  })();
+
+  pageFetches.set(cacheKey, pageRequest);
+
+  try {
+    return await pageRequest;
+  } finally {
+    pageFetches.delete(cacheKey);
+  }
 }
 
 function highlightPendingRoute(url) {
@@ -269,16 +323,7 @@ async function navigate(
   highlightPendingRoute(targetUrl.href);
 
   try {
-    const response = await fetch(targetUrl.href);
-
-    if (!response.ok) {
-      throw new Error(`Page request failed: ${response.status}`);
-    }
-
-    const html = await response.text();
-
-    const parser = new DOMParser();
-    const pageDocument = parser.parseFromString(html, 'text/html');
+    const pageDocument = await loadPageDocument(targetUrl.href);
 
     const newContent = pageDocument.querySelector('main.content-container');
     const currentContent = document.querySelector('main.content-container');
@@ -350,6 +395,27 @@ function handleNavigationClick(event) {
   navigate(targetUrl.href, true, true);
 }
 
+function handleNavigationPrefetch(event) {
+  const link = event.target.closest('a[href]');
+
+  if (!link) return;
+
+  if (link.target === '_blank' || link.hasAttribute('download')) return;
+
+  if (link.hasAttribute('data-no-router')) return;
+
+  const targetUrl = new URL(link.href, window.location.href);
+
+  if (targetUrl.origin !== window.location.origin) return;
+  if (!getRoute(targetUrl.href)) return;
+
+  const cacheKey = getPageCacheKey(targetUrl.href);
+
+  if (pageCache.has(cacheKey) || pageFetches.has(cacheKey)) return;
+
+  loadPageDocument(targetUrl.href).catch(() => {});
+}
+
 function handlePopState() {
   highlightPendingRoute(window.location.href);
   navigate(window.location.href, false, false, true);
@@ -374,6 +440,7 @@ async function startRouter() {
   });
 
   document.addEventListener('click', handleNavigationClick);
+  document.addEventListener('pointerover', handleNavigationPrefetch);
   window.addEventListener('popstate', handlePopState);
 
   try {
