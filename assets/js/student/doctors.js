@@ -26,11 +26,15 @@ const formatDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('en-G
   month: 'short'
 });
 
-const formatTime = time => {
-  if (!/^\d{2}:\d{2}$/.test(time || '')) return time || 'Not scheduled';
+const formatTime = (time) => {
+  if (!time) return '';
 
-  const [hour, minute] = time.split(':').map(Number);
-  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
+  const [hours, minutes] = time.split(':');
+  const hour = Number(hours);
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const hour12 = hour % 12 || 12;
+
+  return `${String(hour12).padStart(2, '0')}:${minutes} ${period}`;
 };
 
 function doctorState(doctor) {

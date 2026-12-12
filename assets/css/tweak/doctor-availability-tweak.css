@@ -1,0 +1,468 @@
+
+/* ==========================================================================
+   Doctor Availability — UI Tweaks
+   Visual alignment with the Book Appointment interface
+   ========================================================================== */
+
+/* Doctor Cards */
+.doctor-availability .availability-card {
+  border-radius: var(--clay-radius-card);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--clay-shadow-soft), var(--clay-inset-light);
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.doctor-availability .availability-card:hover,
+.doctor-availability .availability-card:focus-within {
+  border-color: var(--color-primary);
+  box-shadow:
+    0 4px 14px rgba(11, 36, 89, 0.12),
+    var(--clay-inset-light);
+  transform: translateY(-2px);
+}
+
+/* Doctor Avatar */
+.doctor-availability .availability-avatar {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 12px;
+  background: #E8F0F7;
+  color: #102A44;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  box-shadow: none;
+}
+
+.doctor-availability .availability-avatar::before {
+  display: none;
+}
+
+/* Doctor Identity */
+.doctor-availability .availability-identity h2 {
+  color: #102A44;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.doctor-availability .availability-identity p {
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Card Details */
+.doctor-availability .availability-details {
+  border-color: #E2E8F0;
+}
+
+.doctor-availability .availability-details dt {
+  color: #64748B;
+}
+
+.doctor-availability .availability-details dd {
+  color: #102A44;
+}
+
+.doctor-availability .availability-details .availability-slots {
+  color: var(--color-primary);
+}
+
+/* Booking-style Primary Action */
+.doctor-availability .availability-actions .button-primary {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.doctor-availability .availability-actions .button-primary:hover:not(:disabled) {
+  background: var(--color-primary-dark);
+  border-color: var(--color-primary-dark);
+  box-shadow: 0 4px 14px rgba(11, 36, 89, 0.16);
+}
+
+/* Filter Inputs */
+.doctor-availability .filter-bar select,
+.doctor-availability .filter-bar input {
+  border-radius: 10px;
+  background: #F8FAFC;
+  box-shadow: none;
+}
+
+.doctor-availability .filter-bar select:focus,
+.doctor-availability .filter-bar input:focus {
+  background: #FFFFFF;
+}
+
+/* Availability Guidance */
+.doctor-availability .page-note {
+  background: #F8FAFD;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  color: #475569;
+}
+
+.doctor-availability .page-note svg {
+  color: #102A44;
+}
+
+.doctor-availability .availability-avatar {
+  width: 46px;
+  height: 46px;
+  flex-basis: 46px;
+  font-size: 16px;
+}
+
+/* Suspend bage animation */
+.doctor-availability .availability-badge > span {
+  animation: none;
+}
+.doctor-availability .filter-summary .badge-dot {
+  animation: none;
+}
+
+/* Status Badges — Match Appointment Management */
+.doctor-availability .availability-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 80px;
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-sizing: border-box;
+  text-transform: capitalize;
+}
+
+/* Static Status Indicator */
+.doctor-availability .availability-badge > span {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  animation: none;
+}
+
+/* Remove Status Badge Dots */
+.doctor-availability .availability-badge > span {
+  display: none;
+}
+
+/* Consultation Status — Purple */
+.doctor-availability .availability-badge--consultation {
+  background: #EDE9FE;
+  color: #4C1D95;
+}
+
+/* Keep dot styling available if reintroduced later */
+.doctor-availability .availability-badge--consultation > span {
+  background: #8B5CF6;
+}
+
+/* Consistent Status Badge Width */
+.doctor-availability .availability-badge {
+  width: 110px;
+  min-width: 110px;
+  max-width: 110px;
+  flex: 0 0 110px;
+  justify-content: center;
+  padding: 0 6px;
+  box-sizing: border-box;
+}
+
+/* Restore Original Off-Duty Colours */
+.doctor-availability .availability-badge--off-duty {
+  background: #EEF1F6 !important;
+  color: var(--muted) !important;
+}
+
+/* Mobile */
+@media (max-width: 560px) {
+  .doctor-availability .availability-card {
+    padding: 20px;
+  }
+}
+
+
+/* =========================================
+   LIST VIEW — Doctor Identity + Status
+========================================= */
+
+.doctor-availability .availability-grid.list-view .availability-card {
+  display: grid;
+  grid-template-columns: 46px minmax(180px, 1fr) 110px minmax(300px, auto) auto;
+  grid-template-areas: "avatar identity status details actions";
+  align-items: center;
+  column-gap: 18px;
+}
+
+.doctor-availability .availability-grid.list-view .availability-card-top {
+  display: contents;
+}
+
+.doctor-availability .availability-grid.list-view .availability-avatar {
+  grid-area: avatar;
+  align-self: center;
+}
+
+.doctor-availability .availability-grid.list-view .availability-identity {
+  grid-area: identity;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+
+.doctor-availability .availability-grid.list-view .availability-badge {
+  grid-area: status;
+  justify-self: start;
+  align-self: center;
+}
+
+.doctor-availability .availability-grid.list-view .availability-details {
+  grid-area: details;
+  min-width: 0;
+  margin: 0;
+}
+
+.doctor-availability .availability-grid.list-view .availability-actions {
+  grid-area: actions;
+  min-width: 0;
+  margin: 0;
+}
+
+/* Mobile */
+@media (max-width: 720px) {
+  .doctor-availability .availability-grid.list-view .availability-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .doctor-availability .availability-grid.list-view .availability-card-top {
+    display: flex;
+    align-items: center;
+  }
+}
+
+/* =========================================
+   DOCTOR DETAILS — LABEL / VALUE ALIGNMENT
+========================================= */
+
+.doctor-availability .availability-details > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.doctor-availability .availability-details dt {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.doctor-availability .availability-details dd {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* =========================================
+   LIST VIEW — FOUR-COLUMN LAYOUT
+========================================= */
+
+.doctor-availability .availability-grid.list-view .availability-card {
+  display: grid;
+  grid-template-columns:
+    minmax(280px, 1.3fr)
+    110px
+    minmax(300px, 330px)
+    minmax(140px, 170px);
+  align-items: center;
+  column-gap: 14px;
+}
+
+/* Expose Avatar and Badge as Grid Items */
+.doctor-availability .availability-grid.list-view .availability-card-top {
+  display: contents;
+}
+
+/* Column 1 — Avatar */
+.doctor-availability .availability-grid.list-view .availability-avatar {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+}
+
+/* Column 1 — Doctor Identity */
+.doctor-availability .availability-grid.list-view .availability-identity {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding-left: 62px;
+}
+
+/* Column 2 — Status Badge */
+/* Preserve all existing badge dimensions and appearance */
+.doctor-availability .availability-grid.list-view .availability-badge {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: center;
+  align-self: center;
+}
+
+/* Column 3 — Doctor Details */
+.doctor-availability .availability-grid.list-view .availability-details {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
+  padding-left: 20px;
+  border-left: 1px solid #E2E8F0;
+}
+
+/* Align Labels and Values — List View Only */
+.doctor-availability .availability-grid.list-view .availability-details > div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+}
+
+.doctor-availability .availability-grid.list-view .availability-details dt {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.doctor-availability .availability-grid.list-view .availability-details dd {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* Appointment Slots — List View */
+.doctor-availability .availability-grid.list-view .availability-slots {
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* Column 4 — Booking Actions */
+.doctor-availability .availability-grid.list-view .availability-actions {
+  grid-column: 4;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.doctor-availability .availability-grid.list-view .availability-actions .button {
+  width: 100%;
+  justify-content: center;
+}
+
+/* =========================================
+   LIST VIEW — RESPONSIVE
+========================================= */
+
+@media (max-width: 900px) {
+  .doctor-availability .availability-grid.list-view .availability-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+
+  .doctor-availability .availability-grid.list-view .availability-card-top {
+    display: flex;
+    align-items: center;
+  }
+
+  .doctor-availability .availability-grid.list-view .availability-identity {
+    padding-left: 0;
+  }
+
+  .doctor-availability .availability-grid.list-view .availability-details {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .doctor-availability .availability-grid.list-view .availability-actions {
+    width: 100%;
+  }
+}
+
+
+/* =========================================
+   LIST VIEW — DETAIL LABELS & VALUES
+========================================= */
+
+/* Labels */
+.doctor-availability .availability-grid.list-view .availability-details dt {
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Values */
+.doctor-availability .availability-grid.list-view .availability-details dd {
+  color: #102A44;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+/* Appointment Slots */
+.doctor-availability .availability-grid.list-view .availability-details .availability-slots {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* =========================================
+   NORMAL GRID VIEW — DETAIL LABELS & VALUES
+========================================= */
+
+/* Labels */
+.doctor-availability .availability-grid:not(.list-view) .availability-details dt {
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* Values */
+.doctor-availability .availability-grid:not(.list-view) .availability-details dd {
+  color: #102A44;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+/* Appointment Slots */
+.doctor-availability .availability-grid:not(.list-view) .availability-details .availability-slots {
+  color: var(--color-primary);
+  font-weight: 600;
+}

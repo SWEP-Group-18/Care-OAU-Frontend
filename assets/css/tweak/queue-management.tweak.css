@@ -819,6 +819,12 @@ body{
     animation: queueCancelSpin 0.7s linear infinite;
 }
 
+/* In Progress — Purple */
+.queue-item[data-status="in-progress"] .queue-status .badge {
+    background: #EDE9FE !important;
+    color: #4C1D95 !important;
+}
+
 @keyframes queueCancelSpin {
     to {
         transform: rotate(360deg);

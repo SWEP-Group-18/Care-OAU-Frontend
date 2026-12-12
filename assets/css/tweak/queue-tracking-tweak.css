@@ -126,9 +126,10 @@
 }
 
 /* In Progress */
-.queue-status-in-progress {
-  background: #EAF2FC;
-  color: #0B2459;
+.queue-status-in-progress,
+.queue-status-in_progress {
+  background: #EDE9FE;
+  color: #4C1D95;
 }
 
 /* Completed */
@@ -494,12 +495,12 @@
   color: #64748b !important;
 }
 
-/* In Progress — match the existing info badge */
+/* In Progress — Purple */
 .queue-display .badge.badge-info,
 .queue-display .queue-status-pill.queue-status-in-progress,
 .queue-display .queue-status-pill.queue-status-in_progress {
-  background: #EAF2FC !important;
-  color: #0B2459 !important;
+  background: #EDE9FE !important;
+  color: #4C1D95 !important;
 }
 
 /* =========================================
