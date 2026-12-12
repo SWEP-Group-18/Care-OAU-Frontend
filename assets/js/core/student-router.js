@@ -182,7 +182,12 @@ async function destroyCurrentPage() {
   }
 }
 
-async function navigate(url, addHistory = true) {
+async function navigate(
+  url,
+  addHistory = true,
+  explicitClick = false,
+  forceNavigation = false
+) {
   const targetUrl = new URL(url, window.location.href);
   const route = getRoute(targetUrl.href);
 
@@ -192,9 +197,19 @@ async function navigate(url, addHistory = true) {
   }
 
   if (
+    !forceNavigation &&
     targetUrl.pathname === window.location.pathname &&
     targetUrl.search === window.location.search
-  ) return;
+  ) {
+    if (
+      explicitClick &&
+      route.initialize === 'initializeBookingWizard'
+    ) {
+      await activePage?.module?.restartBookingWizard?.();
+    }
+
+    return;
+  }
 
   const currentNavigation = ++navigationVersion;
 
@@ -239,6 +254,15 @@ async function navigate(url, addHistory = true) {
 
     if (currentNavigation !== navigationVersion) return;
 
+    if (
+      explicitClick &&
+      route.initialize === 'initializeBookingWizard'
+    ) {
+      await activePage?.module?.restartBookingWizard?.();
+    }
+
+    if (currentNavigation !== navigationVersion) return;
+
     Header.render(route.headerTitle);
 
     const { Navigation } = await import('./navigation.js');
@@ -275,11 +299,11 @@ function handleNavigationClick(event) {
 
   event.preventDefault();
 
-  navigate(targetUrl.href);
+  navigate(targetUrl.href, true, true);
 }
 
 function handlePopState() {
-  navigate(window.location.href, false);
+  navigate(window.location.href, false, false, true);
 }
 
 async function startRouter() {

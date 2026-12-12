@@ -28,30 +28,69 @@ let skippedStep3 = false;
 let earliestMatchedDoctor = null;
 let hasServiceDoctors = false;
 
+let isBookingSubmitted = false;
+
+let bookingFormState = {
+  reason: '',
+  referralCode: '',
+  agreement: false
+};
+
+let submittedAppointmentDetails = null;
+
 export async function initializeBookingWizard() {
   if (!Navigation.requireAuth('student')) return;
 
-  // Reset wizard state whenever the page is initialized.
-  currentStep = 1;
-  selectedServiceObj = null;
-  selectedDoctorObj = null;
-  isEarliestDoctor = true;
-  selectedDateStr = '';
-  selectedTimeStr = '';
-  referralCode = '';
-  skippedStep3 = false;
-  earliestMatchedDoctor = null;
-  hasServiceDoctors = false;
+  const flowView = document.getElementById('booking-flow-view');
+  const successView = document.getElementById('booking-success-view');
+
+  if (isBookingSubmitted) {
+    renderBookingConfirmation();
+
+    if (flowView) flowView.classList.add('hidden');
+    if (successView) successView.classList.remove('hidden');
+
+    return;
+  }
 
   await initServices();
+
+  const reasonInput = document.getElementById('booking-reason');
+  const referralInput = document.getElementById('referral-code');
+  const agreement = document.getElementById('booking-agreement');
+
+  if (reasonInput) {
+    reasonInput.value = bookingFormState.reason;
+  }
+
+  if (referralInput) {
+    referralInput.value = bookingFormState.referralCode || referralCode;
+  }
+
+  if (agreement) {
+    agreement.checked = bookingFormState.agreement;
+  }
+
   bindNavigationEvents();
 
+  if (flowView) flowView.classList.remove('hidden');
+  if (successView) successView.classList.add('hidden');
+
+  goToStep(currentStep);
   updateSummary();
 }
 
 export function destroyBookingWizard() {
-  // Page-specific event listeners are attached to elements
-  // inside the content container, which the router replaces.
+  if (isBookingSubmitted) return;
+
+  bookingFormState.reason =
+    document.getElementById('booking-reason')?.value || '';
+
+  bookingFormState.referralCode =
+    document.getElementById('referral-code')?.value || referralCode;
+
+  bookingFormState.agreement =
+    document.getElementById('booking-agreement')?.checked || false;
 }
 
 function initDates(targetDateStr = null) {
@@ -296,6 +335,7 @@ async function initServices() {
     earliestMatchedDoctor = null;
     selectedDateStr = '';
     selectedTimeStr = '';
+    hasServiceDoctors = false;
 
     container.innerHTML = `
       <div style="padding: var(--space-8); text-align: center; border: 1px dashed var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface);">
@@ -311,17 +351,34 @@ async function initServices() {
     return;
   }
 
-  // Select the first service returned by the backend
-  selectedServiceObj = openServices[0];
-  selectedDoctorObj = null;
-  isEarliestDoctor = true;
-  earliestMatchedDoctor = null;
-  selectedDateStr = '';
-  selectedTimeStr = '';
+  // Preserve the current service if it is still available
+  const previousServiceId = selectedServiceObj?.publicId || selectedServiceObj?.id;
+
+  const previousService = openServices.find(
+    srv => String(srv.publicId || srv.id) === String(previousServiceId)
+  );
+
+  selectedServiceObj = previousService || openServices[0];
+
+  const selectedServiceId = selectedServiceObj.publicId || selectedServiceObj.id;
+
+  const serviceChanged = !previousService ||
+    String(previousServiceId) !== String(selectedServiceId);
+
+  // Reset dependent selections only when the service has changed
+  if (serviceChanged) {
+    selectedDoctorObj = null;
+    isEarliestDoctor = true;
+    earliestMatchedDoctor = null;
+    selectedDateStr = '';
+    selectedTimeStr = '';
+    skippedStep3 = false;
+    hasServiceDoctors = false;
+  }
 
   container.innerHTML = openServices.map((srv) => {
     const srvId = srv.publicId || srv.id;
-    const isSelected = selectedServiceObj === srv;
+    const isSelected = String(selectedServiceId) === String(srvId);
 
     return `
       <button type="button" class="choice-card ${isSelected ? 'selected' : ''}" data-service-id="${Utils.escapeHtml(String(srvId))}">
@@ -341,18 +398,27 @@ async function initServices() {
     btn.addEventListener('click', async () => {
       const clickedId = btn.dataset.serviceId;
 
-      selectedServiceObj = openServices.find(
-        (s) => String(s.publicId || s.id) === clickedId
+      const currentServiceId = selectedServiceObj?.publicId || selectedServiceObj?.id;
+
+      // Keep all existing selections if the same service is clicked
+      if (String(currentServiceId) === clickedId) return;
+
+      const newService = openServices.find(
+        s => String(s.publicId || s.id) === clickedId
       );
 
-      if (!selectedServiceObj) return;
+      if (!newService) return;
 
+      selectedServiceObj = newService;
+
+      // A different service requires new doctor and appointment selections
       selectedDoctorObj = null;
       isEarliestDoctor = true;
       earliestMatchedDoctor = null;
       selectedDateStr = '';
       selectedTimeStr = '';
       skippedStep3 = false;
+      hasServiceDoctors = false;
 
       container.querySelectorAll('.choice-card').forEach((b) => {
         b.classList.remove('selected');
@@ -367,6 +433,7 @@ async function initServices() {
       if (radio) radio.innerHTML = '<span></span>';
 
       const referralWrap = document.getElementById('referral-field-container');
+
       if (referralWrap) {
         referralWrap.style.display = selectedServiceObj.requiresReferral ? 'flex' : 'none';
       }
@@ -385,12 +452,15 @@ async function initServices() {
   });
 
   const referralWrap = document.getElementById('referral-field-container');
+
   if (referralWrap) {
     referralWrap.style.display = selectedServiceObj.requiresReferral ? 'flex' : 'none';
   }
 
   updateSummary();
 
+  // The page HTML may have been recreated by the router,
+  // so render the doctors again even when the selection is preserved.
   await initDoctors();
 }
 
@@ -434,14 +504,8 @@ async function initDoctors() {
 
 	const serviceId = selectedServiceObj?.publicId || selectedServiceObj?.id;
 
-	// Clear previous service's doctor and appointment data
-	hasServiceDoctors = false;
-	selectedDoctorObj = null;
-	isEarliestDoctor = true;
-	earliestMatchedDoctor = null;
-	selectedDateStr = '';
-	selectedTimeStr = '';
-	skippedStep3 = false;
+	// Load doctors without resetting the current appointment selection
+  hasServiceDoctors = false;
 
 	if (!serviceId) {
 		container.innerHTML = `
@@ -561,6 +625,18 @@ async function initDoctors() {
 
 	if (earliestBtn) {
 		earliestBtn.addEventListener('click', async () => {
+
+      // Preserve an existing earliest-available appointment selection
+      if (
+          isEarliestDoctor &&
+          earliestMatchedDoctor &&
+          selectedDateStr &&
+          selectedTimeStr
+      ) {
+          refreshDoctorSelectionUI(container);
+          updateSummary();
+          return;
+      }
 			// Reset the previous appointment selection
 			isEarliestDoctor = true;
 			selectedDoctorObj = null;
@@ -652,9 +728,16 @@ function refreshDoctorSelectionUI(container) {
 }
 
 function updateSummary() {
-	const displayDocName = isEarliestDoctor
-		? (earliestMatchedDoctor?.name || 'Earliest available doctor')
-		: (selectedDoctorObj?.name || 'Not selected');
+	const assignedDoctor = isEarliestDoctor
+		? earliestMatchedDoctor
+		: selectedDoctorObj;
+
+	const hasEarliestAppointment = isEarliestDoctor &&
+		!!earliestMatchedDoctor &&
+		!!selectedDateStr &&
+		!!selectedTimeStr;
+
+	const displayDocName = assignedDoctor?.name || '—';
 
 	const displayDate = selectedDateStr
 		? Utils.formatDate(selectedDateStr)
@@ -662,15 +745,11 @@ function updateSummary() {
 
 	const displayTime = selectedTimeStr || 'Not selected';
 
-	const assignedDoctor = isEarliestDoctor
-		? earliestMatchedDoctor
-		: selectedDoctorObj;
-
 	const displayLocation = assignedDoctor?.location ||
 		assignedDoctor?.consultingRoom ||
 		assignedDoctor?.room ||
 		assignedDoctor?.schedule?.consultingRoom ||
-		'Location not assigned';
+		'—';
 
 	// Get the authenticated student's stored profile
 	const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
@@ -735,14 +814,13 @@ function updateSummary() {
 	}
 
 	// Update right-side booking summary
+	// Preserve all selections when navigating between steps
 	if (summaryServiceEl) {
 		summaryServiceEl.textContent = selectedServiceObj?.name || '—';
 	}
 
 	if (summaryDoctorEl) {
-		summaryDoctorEl.textContent = currentStep === 1
-			? '—'
-			: displayDocName;
+		summaryDoctorEl.textContent = displayDocName;
 	}
 
 	if (summaryDateEl) {
@@ -756,21 +834,19 @@ function updateSummary() {
 	}
 
 	if (summaryLocationEl) {
-		summaryLocationEl.textContent = currentStep === 1
-			? '—'
-			: displayLocation;
+		summaryLocationEl.textContent = displayLocation;
 	}
 
-	// Hide doctor and date/time editing when using automatic doctor assignment
+	// Hide doctor and date/time editing when earliest availability is selected
 	const doctorEditButton = document.querySelector('[data-goto-step="2"]');
 	const datetimeEditButton = document.querySelector('[data-goto-step="3"]');
 
 	if (doctorEditButton) {
-		doctorEditButton.hidden = isEarliestDoctor;
+		doctorEditButton.hidden = hasEarliestAppointment;
 	}
 
 	if (datetimeEditButton) {
-		datetimeEditButton.hidden = isEarliestDoctor;
+		datetimeEditButton.hidden = hasEarliestAppointment;
 	}
 
 	// Keep the earliest availability guidance in sync
@@ -779,10 +855,7 @@ function updateSummary() {
 	if (earliestBanner) {
 		const shouldShowBanner = (
 			currentStep === 4 &&
-			isEarliestDoctor &&
-			!!earliestMatchedDoctor &&
-			!!selectedDateStr &&
-			!!selectedTimeStr
+			hasEarliestAppointment
 		);
 
 		earliestBanner.style.display = shouldShowBanner ? 'flex' : 'none';
@@ -1299,34 +1372,18 @@ async function submitAppointmentRequest() {
 			return;
 		}
 
-		const {
-			referenceNo: refCode,
-			serviceName,
-			doctorName: confirmedDoctorName
-		} = result.appointment;
+		isBookingSubmitted = true;
 
-		const formattedDate = new Date(selectedDateStr + 'T12:00:00')
-			.toLocaleDateString('en-GB', {
-				weekday: 'long',
-				day: 'numeric',
-				month: 'long',
-				year: 'numeric'
-			});
+		submittedAppointmentDetails = {
+			referenceNo: result.appointment?.referenceNo,
+			serviceName: result.appointment?.serviceName || selectedServiceObj.name,
+			doctorName: result.appointment?.doctorName || docName,
+			date: selectedDateStr,
+			time: selectedTimeStr,
+			location: doctorLocation
+		};
 
-		// Populate Confirmation Ticket
-		const ticketRef = document.getElementById('ticket-reference');
-		const ticketSrv = document.getElementById('ticket-service');
-		const ticketDoc = document.getElementById('ticket-doctor');
-		const ticketDate = document.getElementById('ticket-date');
-		const ticketTime = document.getElementById('ticket-time');
-		const ticketLocation = document.getElementById('ticket-location');
-
-		if (ticketRef) ticketRef.textContent = refCode || '—';
-		if (ticketSrv) ticketSrv.textContent = serviceName || selectedServiceObj.name;
-		if (ticketDoc) ticketDoc.textContent = confirmedDoctorName || docName;
-		if (ticketDate) ticketDate.textContent = formattedDate;
-		if (ticketTime) ticketTime.textContent = selectedTimeStr;
-		if (ticketLocation) ticketLocation.textContent = doctorLocation;
+		renderBookingConfirmation();
 
 		// Transition view
 		const flowView = document.getElementById('booking-flow-view');
@@ -1347,5 +1404,88 @@ async function submitAppointmentRequest() {
 			btnNext.textContent = 'Submit Appointment Request';
 		}
 	}
+}
+
+
+function resetBookingWizard() {
+  currentStep = 1;
+  selectedServiceObj = null;
+  selectedDoctorObj = null;
+  isEarliestDoctor = true;
+  selectedDateStr = '';
+  selectedTimeStr = '';
+  referralCode = '';
+  skippedStep3 = false;
+  earliestMatchedDoctor = null;
+  hasServiceDoctors = false;
+
+  isBookingSubmitted = false;
+  submittedAppointmentDetails = null;
+
+  bookingFormState = {
+    reason: '',
+    referralCode: '',
+    agreement: false
+  };
+}
+
+export async function restartBookingWizard() {
+  if (!isBookingSubmitted) return;
+
+  resetBookingWizard();
+
+  const flowView = document.getElementById('booking-flow-view');
+  const successView = document.getElementById('booking-success-view');
+
+  if (flowView) flowView.classList.remove('hidden');
+  if (successView) successView.classList.add('hidden');
+
+  const reasonInput = document.getElementById('booking-reason');
+  const referralInput = document.getElementById('referral-code');
+  const agreement = document.getElementById('booking-agreement');
+
+  if (reasonInput) reasonInput.value = '';
+  if (referralInput) referralInput.value = '';
+  if (agreement) agreement.checked = false;
+
+  await initServices();
+
+  goToStep(1);
+  updateSummary();
+}
+
+function renderBookingConfirmation() {
+  if (!submittedAppointmentDetails) return;
+
+  const {
+    referenceNo,
+    serviceName,
+    doctorName,
+    date,
+    time,
+    location
+  } = submittedAppointmentDetails;
+
+  const formattedDate = new Date(date + 'T12:00:00')
+    .toLocaleDateString('en-GB', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+
+  const ticketRef = document.getElementById('ticket-reference');
+  const ticketSrv = document.getElementById('ticket-service');
+  const ticketDoc = document.getElementById('ticket-doctor');
+  const ticketDate = document.getElementById('ticket-date');
+  const ticketTime = document.getElementById('ticket-time');
+  const ticketLocation = document.getElementById('ticket-location');
+
+  if (ticketRef) ticketRef.textContent = referenceNo || '—';
+  if (ticketSrv) ticketSrv.textContent = serviceName || '—';
+  if (ticketDoc) ticketDoc.textContent = doctorName || '—';
+  if (ticketDate) ticketDate.textContent = formattedDate;
+  if (ticketTime) ticketTime.textContent = time || '—';
+  if (ticketLocation) ticketLocation.textContent = location || '—';
 }
 
