@@ -1,4 +1,5 @@
 
+import { Navigation } from '../core/navigation.js';
 import { Header } from '../components/header.js';
 import { StudentSidebar } from '../components/student-sidebar.js';
 
@@ -280,7 +281,7 @@ async function navigate(
 
   const currentNavigation = ++navigationVersion;
 
-  // Immediately move the sidebar indicator to the destination.
+  // Immediately update the sidebar indicator.
   highlightPendingRoute(targetUrl.href);
 
   try {
@@ -291,6 +292,7 @@ async function navigate(
     }
 
     const html = await response.text();
+
     const parser = new DOMParser();
     const pageDocument = parser.parseFromString(html, 'text/html');
 
@@ -303,11 +305,11 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    await destroyCurrentPage();
+    await updatePageStyles(pageDocument, requestUrl.href);
 
     if (currentNavigation !== navigationVersion) return;
 
-    await updatePageStyles(pageDocument, requestUrl.href);
+    await destroyCurrentPage();
 
     if (currentNavigation !== navigationVersion) return;
 
@@ -333,18 +335,11 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    Header.render(route.headerTitle);
-
-    const { Navigation } = await import('./navigation.js');
-
-    if (currentNavigation !== navigationVersion) return;
-
     Navigation.highlightActiveLink();
 
   } catch (error) {
     console.error('Student router navigation error:', error);
 
-    // Restore the actual active page if navigation fails.
     if (currentNavigation === navigationVersion) {
       highlightPendingRoute(window.location.href);
     }
@@ -376,7 +371,6 @@ function handleNavigationClick(event) {
 
   event.preventDefault();
 
-  // Immediately update the desktop sidebar and mobile navigation.
   highlightPendingRoute(targetUrl.href);
 
   navigate(targetUrl.href, true, true);
@@ -392,7 +386,6 @@ async function startRouter() {
 
   if (!route) return;
 
-  // Capture the initial navigation before any asynchronous work begins.
   const initialNavigation = navigationVersion;
 
   const currentPageStyles = [
@@ -412,24 +405,16 @@ async function startRouter() {
   window.addEventListener('popstate', handlePopState);
 
   try {
-    await loadSocketIO();
-
-    // A newer navigation may have started while Socket.IO was loading.
-    if (initialNavigation !== navigationVersion) return;
-
+    // Render the shared layout once.
     Header.render(route.headerTitle);
     StudentSidebar.render();
 
-    await initializePage(route, initialNavigation);
+    await loadSocketIO();
 
-    // Never let an old startup overwrite a newer route.
     if (initialNavigation !== navigationVersion) return;
 
-    Header.render(route.headerTitle);
+    await initializePage(route, initialNavigation);
 
-    const { Navigation } = await import('./navigation.js');
-
-    // Navigation may have changed while navigation.js was importing.
     if (initialNavigation !== navigationVersion) return;
 
     Navigation.highlightActiveLink();
