@@ -387,6 +387,11 @@ async function startRouter() {
     link.setAttribute(PAGE_STYLE_ATTRIBUTE, '');
   });
 
+  // Render the shared layout immediately.
+  // Do not wait for Socket.IO or dashboard initialization.
+  Header.render(route.headerTitle);
+  AdminSidebar.render();
+
   document.addEventListener('click', handleNavigationClick);
   window.addEventListener('popstate', handlePopState);
 
@@ -395,9 +400,6 @@ async function startRouter() {
 
     // A newer navigation may have started while Socket.IO was loading.
     if (initialNavigation !== navigationVersion) return;
-
-    Header.render(route.headerTitle);
-    AdminSidebar.render();
 
     await initializePage(route, initialNavigation);
 
