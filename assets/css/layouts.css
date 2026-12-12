@@ -1,3 +1,4 @@
+
 /* ==========================================================================
    Care-OAU Layout System (Figma Reference Aligned)
    Sidebar Layout, Header, Content Area, Drawer Overlay, Responsive Rules
@@ -31,7 +32,7 @@
   display: flex;
   flex-direction: column;
   z-index: var(--z-sidebar);
-  transition: width 0.2s ease, left 0.25s ease;
+  transition: width 0.16s ease, left 0.16s ease;
   overflow-x: hidden;
   overflow-y: auto;
   box-sizing: border-box;
@@ -92,7 +93,11 @@
   font-size: 13.5px;
   font-weight: 500;
   position: relative;
-  transition: all 0.18s ease;
+  transition: background-color 0.12s ease,
+              border-color 0.12s ease,
+              color 0.12s ease,
+              box-shadow 0.12s ease,
+              transform 0.12s ease;
   white-space: nowrap;
   box-sizing: border-box;
 }
@@ -192,7 +197,9 @@
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.12s ease,
+              color 0.12s ease,
+              transform 0.12s ease;
   white-space: nowrap;
 }
 
@@ -236,7 +243,7 @@
   font-size: 11px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 0.12s ease;
   position: relative;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
@@ -249,7 +256,10 @@
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.12s ease,
+              box-shadow 0.12s ease,
+              transform 0.12s ease,
+              color 0.12s ease;
   color: inherit;
 }
 
@@ -257,7 +267,7 @@
   width: 20px;
   height: 20px;
   stroke-width: 2;
-  transition: transform 0.2s ease;
+  transition: transform 0.12s ease;
 }
 
 .mobile-tab-label {
@@ -358,7 +368,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  transition: margin-left 0.2s ease;
+  transition: margin-left 0.16s ease;
   min-width: 0;
 }
 
@@ -395,7 +405,7 @@
   height: 36px;
   object-fit: contain;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
-  transition: transform 0.2s ease;
+  transition: transform 0.12s ease;
 }
 
 .header-logo-link:hover .header-oau-logo {
@@ -450,7 +460,9 @@
   padding: 8px;
   border-radius: var(--clay-radius-sm);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background-color 0.12s ease,
+              color 0.12s ease,
+              border-color 0.12s ease;
 }
 
 .mobile-menu-toggle:hover {
@@ -464,7 +476,9 @@
   border-radius: 9999px !important;
   padding: 4px 12px 4px 5px !important;
   color: #FFFFFF !important;
-  transition: all 0.2s ease !important;
+  transition: background-color 0.12s ease,
+              border-color 0.12s ease,
+              color 0.12s ease !important;
 }
 
 .header-user-btn:hover {
@@ -572,4 +586,3 @@
     padding: 16px 12px calc(116px + env(safe-area-inset-bottom, 20px));
   }
 }
-
