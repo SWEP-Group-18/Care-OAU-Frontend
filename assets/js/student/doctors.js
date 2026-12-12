@@ -196,7 +196,7 @@ async function fetchAndDisplayDoctors() {
   currentAvailabilityState = { status: 'loading', doctors: [] };
   renderDoctors();
 
-  const availability = await DoctorService.getDoctorAvailability();
+  const availability = await DoctorService.getDoctorAvailability(selectedDate);
   currentAvailabilityState = availability;
   refreshSpecialties(availability.doctors || []);
   renderDoctors();
@@ -212,8 +212,9 @@ export function initializeDoctors() {
       dateInput.value = selectedDate;
       return;
     }
+
     selectedDate = dateInput.value;
-    renderDoctors();
+    fetchAndDisplayDoctors();
   });
   document.getElementById('filter-specialty').addEventListener('change', event => {
     specialty = event.target.value;
