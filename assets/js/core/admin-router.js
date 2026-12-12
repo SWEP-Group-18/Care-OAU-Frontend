@@ -248,6 +248,7 @@ async function navigate(
   forceNavigation = false
 ) {
   const targetUrl = new URL(url, window.location.href);
+  targetUrl.pathname = targetUrl.pathname.replace(/\.html$/, '');
   const route = getRoute(targetUrl.href);
 
   if (!route) {
