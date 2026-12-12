@@ -40,13 +40,18 @@ const PAGE_STYLE_ATTRIBUTE = 'data-router-page-style';
 let activePage = null;
 let navigationVersion = 0;
 let styleLoadVersion = 0;
+let socketIOLoadPromise = null;
 
 function loadSocketIO() {
   if (typeof window.io === 'function') {
     return Promise.resolve();
   }
 
-  return new Promise((resolve, reject) => {
+  if (socketIOLoadPromise) {
+    return socketIOLoadPromise;
+  }
+
+  socketIOLoadPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
 
     script.src = new URL(
@@ -67,7 +72,12 @@ function loadSocketIO() {
     };
 
     document.head.appendChild(script);
+  }).catch(error => {
+    socketIOLoadPromise = null;
+    throw error;
   });
+
+  return socketIOLoadPromise;
 }
 
 function getRoute(url = window.location.href) {
@@ -78,7 +88,6 @@ function getRoute(url = window.location.href) {
   return ROUTES[routeName] || null;
 }
 
-
 function highlightPendingRoute(url) {
   const targetUrl = new URL(url, window.location.href);
 
@@ -86,7 +95,8 @@ function highlightPendingRoute(url) {
     '.sidebar-nav .sidebar-link, .mobile-tab-nav .mobile-tab-link'
   ).forEach(link => {
     const linkUrl = new URL(link.href, window.location.href);
-    const isActive = linkUrl.pathname === targetUrl.pathname;
+    const isActive = linkUrl.pathname.replace(/\.html$/, '') ===
+                     targetUrl.pathname.replace(/\.html$/, '');
     const isMobileTab = link.classList.contains('mobile-tab-link');
 
     link.classList.toggle('active', isActive);
@@ -108,7 +118,6 @@ function highlightPendingRoute(url) {
   });
 }
 
-
 async function updatePageStyles(pageDocument, pageUrl) {
   const currentStyleLoad = ++styleLoadVersion;
 
@@ -128,7 +137,7 @@ async function updatePageStyles(pageDocument, pageUrl) {
   const loadedStyles = [];
 
   for (const stylesheetUrl of destinationUrls) {
-    let existingStyle = [
+    const existingStyle = [
       ...document.querySelectorAll('link[rel="stylesheet"]')
     ].find(link => link.href === stylesheetUrl);
 
@@ -178,11 +187,16 @@ async function updatePageStyles(pageDocument, pageUrl) {
   });
 }
 
-async function initializePage(route) {
+async function initializePage(route, currentNavigation = navigationVersion) {
   await loadSocketIO();
+
+  if (currentNavigation !== navigationVersion) return;
 
   const moduleUrl = new URL(route.module, import.meta.url);
   const pageModule = await import(moduleUrl.href);
+
+  if (currentNavigation !== navigationVersion) return;
+
   const initialize = pageModule[route.initialize];
 
   if (typeof initialize !== 'function') {
@@ -196,7 +210,21 @@ async function initializePage(route) {
     destroyName: route.destroy
   };
 
-  await initialize();
+  try {
+    await initialize();
+  } catch (error) {
+    if (activePage?.module === pageModule) {
+      activePage = null;
+
+      const destroy = pageModule[route.destroy];
+
+      if (typeof destroy === 'function') {
+        await destroy();
+      }
+    }
+
+    throw error;
+  }
 }
 
 async function destroyCurrentPage() {
@@ -219,8 +247,15 @@ async function navigate(
   explicitClick = false,
   forceNavigation = false
 ) {
-  const targetUrl = new URL(url, window.location.href);
+  const requestUrl = new URL(url, window.location.href);
+  const targetUrl = new URL(requestUrl);
+
   targetUrl.pathname = targetUrl.pathname.replace(/\.html$/, '');
+
+  if (!requestUrl.pathname.endsWith('.html')) {
+    requestUrl.pathname += '.html';
+  }
+
   const route = getRoute(targetUrl.href);
 
   if (!route) {
@@ -249,7 +284,7 @@ async function navigate(
   highlightPendingRoute(targetUrl.href);
 
   try {
-    const response = await fetch(targetUrl.href);
+    const response = await fetch(requestUrl.href);
 
     if (!response.ok) {
       throw new Error(`Page request failed: ${response.status}`);
@@ -272,7 +307,7 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    await updatePageStyles(pageDocument, targetUrl.href);
+    await updatePageStyles(pageDocument, requestUrl.href);
 
     if (currentNavigation !== navigationVersion) return;
 
@@ -285,7 +320,7 @@ async function navigate(
 
     Header.render(route.headerTitle);
 
-    await initializePage(route);
+    await initializePage(route, currentNavigation);
 
     if (currentNavigation !== navigationVersion) return;
 
@@ -331,6 +366,8 @@ function handleNavigationClick(event) {
   if (!link) return;
 
   if (link.target === '_blank' || link.hasAttribute('download')) return;
+
+  if (link.hasAttribute('data-no-router')) return;
 
   const targetUrl = new URL(link.href, window.location.href);
 
