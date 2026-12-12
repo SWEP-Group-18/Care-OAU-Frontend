@@ -1,13 +1,23 @@
+
+/* =========================================
+   DOCTOR DAY FILTER
+========================================= */
+
 /* Day filter container */
 #admin-day-tabs {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 10px;
 }
 
 /* All day filter buttons */
 #admin-day-tabs .tab-filter-btn {
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease,
+                color 0.2s ease,
+                padding 0.2s ease,
+                border-radius 0.2s ease,
+                transform 0.2s ease;
 }
 
 /* Active day filter */
@@ -16,10 +26,6 @@
     color: white;
     background-color: var(--navy);
     border-radius: 22px;
-}
-
-#admin-day-tabs .tab-filter-btn {
-    transition: all 0.2s ease;
 }
 
 /* Hover effect */

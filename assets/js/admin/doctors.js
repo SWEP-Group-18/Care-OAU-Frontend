@@ -1,3 +1,4 @@
+
 import { DOCTOR_STATUSES, attendanceStatus, statusTone, doctorLoad, saveDoctorStatus } from '../services/doctor-status.js';
 import { Utils } from '../core/utils.js';
 import { Navigation } from '../core/navigation.js';
@@ -21,33 +22,76 @@ import { APP_CONFIG } from '../core/config.js';
 let activeDayFilter = 'All';
 let searchQuery = '';
 
-document.addEventListener('DOMContentLoaded', () => {
+let isDoctorsPageActive = false;
+let doctorsPageSession = 0;
+let doctorsControlsController = null;
+
+export async function initializeDoctors() {
+  if (isDoctorsPageActive) return;
   if (!Navigation.requireAuth('admin')) return;
-  Header.render('Doctor Rosters & Capacity Limits');
-  AdminSidebar.render();
+
+  isDoctorsPageActive = true;
+  doctorsPageSession++;
+
+  doctorsControlsController = new AbortController();
 
   initControls();
+
+  updateActiveDayFilterTab();
+
   loadDoctorsTable();
-});
+}
+
+export function destroyDoctors() {
+  isDoctorsPageActive = false;
+  doctorsPageSession++;
+
+  doctorsControlsController?.abort();
+  doctorsControlsController = null;
+}
+
+
+function updateActiveDayFilterTab() {
+  const dayTabs = document.getElementById('admin-day-tabs');
+  if (!dayTabs) return;
+
+  dayTabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
+    btn.style.transition = 'none';
+    btn.classList.toggle('active', btn.dataset.day === activeDayFilter);
+  });
+
+  requestAnimationFrame(() => {
+    dayTabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
+      btn.style.removeProperty('transition');
+    });
+  });
+}
+
 
 function initControls() {
+  const signal = doctorsControlsController.signal;
+
   const searchInput = document.getElementById('admin-doc-search');
   if (searchInput) {
+    searchInput.value = searchQuery;
+
     searchInput.addEventListener('input', (e) => {
       searchQuery = e.target.value.toLowerCase().trim();
       loadDoctorsTable();
-    });
+    }, { signal });
   }
 
   const dayTabs = document.getElementById('admin-day-tabs');
   if (dayTabs) {
     dayTabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (activeDayFilter === btn.dataset.day) return;
+
         dayTabs.querySelectorAll('.tab-filter-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         activeDayFilter = btn.dataset.day;
         loadDoctorsTable();
-      });
+      }, { signal });
     });
   }
 
@@ -55,7 +99,7 @@ function initControls() {
   if (btnAdd) {
     btnAdd.addEventListener('click', async () => {
       await openDoctorModal(null);
-    });
+    }, { signal });
   }
 
   // Handle Form Submission
@@ -141,57 +185,81 @@ function initControls() {
           saveBtn.textContent = 'Save Schedule & Capacity';
         }
       }
-    });
+    }, { signal });
   }
 }
 
 async function loadDoctorsTable() {
+  if (!isDoctorsPageActive) return;
+
   const tbody = document.getElementById('doctors-manage-tbody');
   if (!tbody) return;
 
-  const doctors = await DoctorService.getFilteredDoctors({
-    day: activeDayFilter,
-    query: searchQuery
-  });
+  const pageSession = doctorsPageSession;
 
-  if (!doctors.length) {
-    tbody.innerHTML = searchQuery || activeDayFilter !== 'All'
-      ? '<div class="quiet-card"><h3>No matching doctors found</h3><p>Try another name or working day filter.</p></div>'
-      : '<div class="quiet-card"><h3>No doctors added yet</h3><p>Click "Add New Physician" to set up clinic duty rosters.</p></div>';
-    return;
+  try {
+    const doctors = await DoctorService.getFilteredDoctors({
+      day: activeDayFilter,
+      query: searchQuery
+    });
+
+    if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+    if (!doctors.length) {
+      tbody.innerHTML = searchQuery || activeDayFilter !== 'All'
+        ? '<div class="quiet-card"><h3>No matching doctors found</h3><p>Try another name or working day filter.</p></div>'
+        : '<div class="quiet-card"><h3>No doctors added yet</h3><p>Click "Add New Physician" to set up clinic duty rosters.</p></div>';
+      return;
+    }
+    tbody.innerHTML = doctors.map(doc => {
+      const docName = String(doc.name || 'Doctor').trim();
+      const cleanDocName = docName.replace(/^Dr\.?\s*/i, '');
+      const initials = cleanDocName.slice(0, 2).toUpperCase() || 'DR';
+      const specialization = String(doc.specialization || doc.serviceName || doc.title || 'General Medical Consultation').trim();
+      const workingDays = Array.isArray(doc.workingDays) ? doc.workingDays : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+      const startTime = doc.startTime || '08:00';
+      const endTime = doc.endTime || '16:00';
+      const capacity = parseInt(doc.dailyCapacity, 10) || 25;
+      const room = String(doc.room || doc.consultingRoom || 'Consulting Room').trim();
+      const load = doctorLoad(doc);
+      const status = attendanceStatus(doc);
+      const percentage = Math.min(100, Math.round((load / capacity) * 100));
+      const doctorKey = doc.publicId || doc.id;
+
+      return `<article class="management-doctor"><div class="avatar">${Utils.escapeHtml(initials)}</div><div class="management-name"><h3>${Utils.escapeHtml(docName)}</h3><p>${Utils.escapeHtml(specialization)}</p></div><div><span>Working days</span><strong>${workingDays.map(d=>String(d).slice(0,3)).join(', ')}</strong><small>${startTime} – ${endTime}</small></div><div><span>Daily capacity</span><strong>${load} / ${capacity} patients</strong><div class="capacity-bar"><div class="capacity-fill" style="width:${percentage}%"></div></div></div><div><span class="badge badge-${statusTone(status)}">${status}</span>${load >= capacity ? '<span class="badge badge-warning">Fully Booked</span>' : ''}<small>${Utils.escapeHtml(room)}</small></div><div class="management-actions"><div style="display:flex; gap:6px; width:100%;"><button class="btn btn-outline-teal btn-sm" style="flex:1;" onclick="editDoctorSchedule('${doctorKey}')">Edit</button><button type="button" class="btn btn-outline-danger btn-sm" title="Delete physician" onclick="deleteDoctorProfile('${doctorKey}', '${Utils.escapeHtml(docName)}')">Delete</button></div><select class="form-control doctor-status-select" id="status-${doctorKey}" data-doctor-id="${doctorKey}" aria-label="Attendance status for ${Utils.escapeHtml(docName)}">${DOCTOR_STATUSES.map(value => '<option ' + (value === status ? 'selected' : '') + '>' + value + '</option>').join('')}</select>${status === 'Arriving Soon' && doc.expectedArrivalAt ? '<small>Expected at ' + new Date(doc.expectedArrivalAt).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'}) + '</small>' : ''}</div></article>`;
+    }).join('');
+    tbody.querySelectorAll('.doctor-status-select').forEach(select => select.addEventListener('change', () => {
+      const id = select.dataset.doctorId;
+      const status = select.value;
+      const save = async minutes => {
+        try {
+          await saveDoctorStatus(id, status, minutes);
+          if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+          Toast.success('Doctor attendance updated.');
+          loadDoctorsTable();
+        }
+        catch (error) {
+          if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+          Toast.error(error.message);
+          loadDoctorsTable();
+          return false;
+        }
+      };
+      if (status !== 'Arriving Soon') { save(); return; }
+      // Do not persist an arrival state without its estimate.
+      select.value = attendanceStatus(doctors.find(d => d.id === id || d.publicId === id));
+      Modal.confirm({ title: 'Expected arrival', message: '<label class="form-label" for="doctor-arrival">Expected in</label><select class="form-control" id="doctor-arrival"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select><p class="text-xs text-muted">An estimate does not automatically mark the doctor available. Update attendance when they arrive.</p>', confirmText: 'Save arrival time', onConfirm: () => save(document.getElementById('doctor-arrival').value) });
+    }));
+  } catch (err) {
+    if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+    console.error('[AdminDoctors] Load error:', err);
+    Toast.error(err.message || 'Failed to load doctors.');
   }
-  tbody.innerHTML = doctors.map(doc => {
-    const docName = String(doc.name || 'Doctor').trim();
-    const cleanDocName = docName.replace(/^Dr\.?\s*/i, '');
-    const initials = cleanDocName.slice(0, 2).toUpperCase() || 'DR';
-    const specialization = String(doc.specialization || doc.serviceName || doc.title || 'General Medical Consultation').trim();
-    const workingDays = Array.isArray(doc.workingDays) ? doc.workingDays : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-    const startTime = doc.startTime || '08:00';
-    const endTime = doc.endTime || '16:00';
-    const capacity = parseInt(doc.dailyCapacity, 10) || 25;
-    const room = String(doc.room || doc.consultingRoom || 'Consulting Room').trim();
-    const load = doctorLoad(doc);
-    const status = attendanceStatus(doc);
-    const percentage = Math.min(100, Math.round((load / capacity) * 100));
-    const doctorKey = doc.publicId || doc.id;
-
-    return `<article class="management-doctor"><div class="avatar">${Utils.escapeHtml(initials)}</div><div class="management-name"><h3>${Utils.escapeHtml(docName)}</h3><p>${Utils.escapeHtml(specialization)}</p></div><div><span>Working days</span><strong>${workingDays.map(d=>String(d).slice(0,3)).join(', ')}</strong><small>${startTime} – ${endTime}</small></div><div><span>Daily capacity</span><strong>${load} / ${capacity} patients</strong><div class="capacity-bar"><div class="capacity-fill" style="width:${percentage}%"></div></div></div><div><span class="badge badge-${statusTone(status)}">${status}</span>${load >= capacity ? '<span class="badge badge-warning">Fully Booked</span>' : ''}<small>${Utils.escapeHtml(room)}</small></div><div class="management-actions"><div style="display:flex; gap:6px; width:100%;"><button class="btn btn-outline-teal btn-sm" style="flex:1;" onclick="editDoctorSchedule('${doctorKey}')">Edit</button><button type="button" class="btn btn-outline-danger btn-sm" title="Delete physician" onclick="deleteDoctorProfile('${doctorKey}', '${Utils.escapeHtml(docName)}')">Delete</button></div><select class="form-control doctor-status-select" id="status-${doctorKey}" data-doctor-id="${doctorKey}" aria-label="Attendance status for ${Utils.escapeHtml(docName)}">${DOCTOR_STATUSES.map(value => '<option ' + (value === status ? 'selected' : '') + '>' + value + '</option>').join('')}</select>${status === 'Arriving Soon' && doc.expectedArrivalAt ? '<small>Expected at ' + new Date(doc.expectedArrivalAt).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'}) + '</small>' : ''}</div></article>`;
-  }).join('');
-  tbody.querySelectorAll('.doctor-status-select').forEach(select => select.addEventListener('change', () => {
-    const id = select.dataset.doctorId;
-    const status = select.value;
-    const save = async minutes => {
-      try { await saveDoctorStatus(id, status, minutes); Toast.success('Doctor attendance updated.'); loadDoctorsTable(); }
-      catch (error) { Toast.error(error.message); loadDoctorsTable(); return false; }
-    };
-    if (status !== 'Arriving Soon') { save(); return; }
-    // Do not persist an arrival state without its estimate.
-    select.value = attendanceStatus(doctors.find(d => d.id === id || d.publicId === id));
-    Modal.confirm({ title: 'Expected arrival', message: '<label class="form-label" for="doctor-arrival">Expected in</label><select class="form-control" id="doctor-arrival"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select><p class="text-xs text-muted">An estimate does not automatically mark the doctor available. Update attendance when they arrive.</p>', confirmText: 'Save arrival time', onConfirm: () => save(document.getElementById('doctor-arrival').value) });
-  }));
 }
 
 async function openDoctorModal(doc = null) {
+  if (!isDoctorsPageActive) return;
+
   const modalTitle = document.getElementById('doctor-modal-title');
   const docIdInput = document.getElementById('doc-id');
   const nameInput = document.getElementById('doc-name');
@@ -214,6 +282,8 @@ async function openDoctorModal(doc = null) {
       services = await MedicalService.getAvailableServices();
     } catch {}
   }
+  if (!isDoctorsPageActive) return;
+
   if (!Array.isArray(services) || services.length === 0) {
     services = Storage.get(APP_CONFIG.STORAGE_KEYS.SERVICES, INITIAL_SERVICES) || INITIAL_SERVICES || [];
   }
@@ -251,12 +321,21 @@ async function openDoctorModal(doc = null) {
 
 // Global actions
 window.editDoctorSchedule = async (id) => {
+  if (!isDoctorsPageActive) return;
+
+  const pageSession = doctorsPageSession;
   const doctors = await DoctorService.getAllDoctors();
-  const doc = doctors.find(d => d.id === id);
+
+  if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+  const doc = doctors.find(d => d.id === id || d.publicId === id);
   if (doc) await openDoctorModal(doc);
 };
 
 window.deleteDoctorProfile = (publicId, doctorName) => {
+  if (!isDoctorsPageActive) return;
+
+  const pageSession = doctorsPageSession;
   const name = doctorName || 'this physician';
   Modal.confirm({
     title: 'Delete Physician',
@@ -270,11 +349,15 @@ window.deleteDoctorProfile = (publicId, doctorName) => {
     cancelText: 'Cancel',
     confirmClass: 'btn-danger',
     onConfirm: async () => {
+      if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
       try {
         await DoctorService.deleteDoctor(publicId);
+        if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
         Toast.info(`${name} removed successfully.`);
         await loadDoctorsTable();
       } catch (err) {
+        if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
         console.error('[AdminDoctors] Delete failed:', err);
         Toast.error(err.message || 'Failed to remove physician.');
       }
@@ -282,6 +365,11 @@ window.deleteDoctorProfile = (publicId, doctorName) => {
   });
 };
 
-window.addEventListener('storage', event => { if ([APP_CONFIG.STORAGE_KEYS.DOCTORS, APP_CONFIG.STORAGE_KEYS.APPOINTMENTS].includes(event.key)) loadDoctorsTable(); });
+window.addEventListener('storage', event => {
+  if (!isDoctorsPageActive) return;
+  if ([APP_CONFIG.STORAGE_KEYS.DOCTORS, APP_CONFIG.STORAGE_KEYS.APPOINTMENTS].includes(event.key)) {
+    loadDoctorsTable();
+  }
+});
 
 export { openDoctorModal };

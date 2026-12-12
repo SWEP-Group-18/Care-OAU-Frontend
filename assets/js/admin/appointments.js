@@ -1,3 +1,4 @@
+
 import { availableSlots } from '../services/availability.js';
 import { Storage } from '../core/storage.js';
 import { Navigation } from '../core/navigation.js';
@@ -23,37 +24,98 @@ let adminAppointments = [];
 let pendingCancellationUpdateIds = new Set();
 let processingAppointmentActions = new Set();
 
-document.addEventListener('DOMContentLoaded', () => {
+let appointmentsAbortController = null;
+let isAppointmentsActive = false;
+let appointmentsSession = 0;
+
+let appointmentSocketHandlers = {};
+
+export async function initializeAppointments() {
+  if (isAppointmentsActive) return;
+
   if (!Navigation.requireAuth('admin')) return;
 
-  Header.render('Appointment Management & Check-in');
-  AdminSidebar.render();
+  isAppointmentsActive = true;
+  appointmentsSession++;
+
+  appointmentsAbortController = new AbortController();
 
   initControls();
   initializeSocketListeners();
   loadAppointments();
-});
+}
+
+export function destroyAppointments() {
+  if (!isAppointmentsActive) return;
+
+  isAppointmentsActive = false;
+  appointmentsSession++;
+
+  if (appointmentsAbortController) {
+    appointmentsAbortController.abort();
+    appointmentsAbortController = null;
+  }
+
+  if (appointmentSocketHandlers.created) {
+    socket.off('appointment:created', appointmentSocketHandlers.created);
+  }
+
+  if (appointmentSocketHandlers.updated) {
+    socket.off('appointment:updated', appointmentSocketHandlers.updated);
+  }
+
+  if (appointmentSocketHandlers.connect) {
+    socket.off('connect', appointmentSocketHandlers.connect);
+  }
+
+  appointmentSocketHandlers = {};
+}
+
 
 function initControls() {
   const searchInput = document.getElementById('admin-apt-search');
 
   if (searchInput) {
+    searchInput.value = searchQuery;
+
     searchInput.addEventListener('input', Utils.debounce((e) => {
+      if (!isAppointmentsActive) return;
+
       searchQuery = e.target.value.toLowerCase().trim();
       renderAppointments();
-    }, 250));
+    }, 250), {
+      signal: appointmentsAbortController.signal
+    });
   }
 
   const tabs = document.getElementById('admin-status-tabs');
 
   if (tabs) {
+    tabs.classList.add('filters-restoring');
+
+    // Restore the previously selected filter when returning to this page.
+    updateActiveFilterTab();
+
     tabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        tabs.querySelectorAll('.tab-filter-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        if (!isAppointmentsActive) return;
 
-        activeFilter = btn.dataset.filter;
+        const filter = getAppointmentFilterKey(btn.dataset.filter);
+
+        if (activeFilter === filter) return;
+
+        activeFilter = filter;
+
+        updateActiveFilterTab();
         renderAppointments();
+      }, {
+        signal: appointmentsAbortController.signal
+      });
+    });
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        tabs.classList.remove('filters-restoring');
       });
     });
   }
@@ -100,6 +162,8 @@ function initControls() {
           await window.adminViewDetails(id);
           break;
       }
+    }, {
+      signal: appointmentsAbortController.signal
     });
   }
 
@@ -110,6 +174,8 @@ function initControls() {
         menu.removeAttribute('open');
       }
     });
+  }, {
+    signal: appointmentsAbortController.signal
   });
 
   // Close appointment action menus when pressing Escape.
@@ -119,6 +185,8 @@ function initControls() {
         menu.removeAttribute('open');
       });
     }
+  }, {
+    signal: appointmentsAbortController.signal
   });
 
   // Appointment details modal controls.
@@ -128,12 +196,16 @@ function initControls() {
   if (closeButton && detailsModal) {
     closeButton.addEventListener('click', () => {
       detailsModal.hidden = true;
+    }, {
+      signal: appointmentsAbortController.signal
     });
 
     detailsModal.addEventListener('click', (event) => {
       if (event.target === detailsModal) {
         detailsModal.hidden = true;
       }
+    }, {
+      signal: appointmentsAbortController.signal
     });
   }
 
@@ -152,6 +224,8 @@ function initControls() {
 
       if (status === 'Pending') window.adminApprove(apt.id);
       if (status === 'Approved') window.adminCheckIn(apt.id);
+    }, {
+      signal: appointmentsAbortController.signal
     });
   }
 
@@ -162,6 +236,8 @@ function initControls() {
 
       detailsModal.hidden = true;
       window.adminReschedule(apt.id, apt.appointmentDate, apt.timeSlot);
+    }, {
+      signal: appointmentsAbortController.signal
     });
   }
 
@@ -172,9 +248,12 @@ function initControls() {
 
       detailsModal.hidden = true;
       window.adminReject(apt.id);
+    }, {
+      signal: appointmentsAbortController.signal
     });
   }
 }
+
 
 // Above load appointment 
 
@@ -182,24 +261,102 @@ function escape(value) {
   return Utils.escapeHtml(String(value ?? ''));
 }
 
+function getAppointmentStatusKey(status) {
+  const normalized = String(status || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+
+  if (normalized === 'canceled') return 'cancelled';
+  if (normalized === 'checkedin') return 'checked_in';
+  if (normalized === 'noshow') return 'no_show';
+
+  return normalized;
+}
+
+function getAppointmentFilterKey(filter) {
+  const normalized = String(filter || 'all')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+
+  if (normalized === 'checkedin') return 'checked_in';
+  if (normalized === 'noshow') return 'no_show';
+
+  return normalized;
+}
+
 function getAppointmentStatus(status) {
-  const normalized = String(status || '').toLowerCase();
+  const normalized = getAppointmentStatusKey(status);
 
   const statusMap = {
     'pending': 'Pending',
-    'pending approval': 'Pending',
+    'pending_approval': 'Pending',
     'approved': 'Approved',
     'checked_in': 'Checked In',
-    'checked in': 'Checked In',
+    'in_consultation': 'Checked In',
     'completed': 'Completed',
     'rejected': 'Rejected',
     'cancelled': 'Cancelled',
-    'canceled': 'Cancelled',
-    'no_show': 'No Show',
-    'no show': 'No Show'
+    'no_show': 'No Show'
   };
 
   return statusMap[normalized] || status || 'Pending';
+}
+
+function matchesAppointmentFilter(appointment, filter) {
+  const status = getAppointmentStatusKey(appointment.status);
+  const filterKey = getAppointmentFilterKey(filter);
+
+  switch (filterKey) {
+    case 'all':
+      return true;
+
+    case 'pending':
+      return ['pending', 'pending_approval'].includes(status);
+
+    case 'approved':
+      return status === 'approved';
+
+    case 'checked_in':
+    case 'in_progress':
+      return ['checked_in', 'in_consultation'].includes(status);
+
+    case 'completed':
+      return status === 'completed';
+
+    case 'no_show':
+      return status === 'no_show';
+
+    case 'rejected':
+      return status === 'rejected';
+
+    case 'cancelled':
+      return status === 'cancelled';
+
+    default:
+      return status === filterKey;
+  }
+}
+
+function updateActiveFilterTab() {
+  const tabs = document.getElementById('admin-status-tabs');
+
+  if (!tabs) return;
+
+  tabs.querySelectorAll('.tab-filter-btn').forEach(tab => {
+    tab.classList.toggle(
+      'active',
+      getAppointmentFilterKey(tab.dataset.filter) === activeFilter
+    );
+  });
+}
+
+function ensureAppointmentVisibleInActiveFilter(appointment) {
+  if (!matchesAppointmentFilter(appointment, activeFilter)) {
+    activeFilter = 'all';
+    updateActiveFilterTab();
+  }
 }
 
 function getStatusClass(status) {
@@ -470,7 +627,8 @@ function renderAppointmentCard(apt) {
 function initializeSocketListeners() {
   let hasConnectedBefore = socket.connected;
 
-  socket.on('appointment:created', ({ appointment, user } = {}) => {
+  appointmentSocketHandlers.created = ({ appointment, user } = {}) => {
+    if (!isAppointmentsActive) return;
     if (!appointment?.publicId) return;
 
     const existingAppointment = adminAppointments.some(
@@ -520,17 +678,20 @@ function initializeSocketListeners() {
     renderAppointments();
 
     Toast.info('A new appointment has been booked.');
-  });
+  };
 
-  socket.on('appointment:updated', ({ appointment } = {}) => {
+  appointmentSocketHandlers.updated = ({ appointment } = {}) => {
+    if (!isAppointmentsActive) return;
     if (!appointment?.publicId) return;
 
     const appointmentId = String(appointment.publicId);
 
     const statusMap = {
       pending: 'Pending',
+      pending_approval: 'Pending',
       approved: 'Approved',
       checked_in: 'Checked In',
+      in_consultation: 'Checked In',
       completed: 'Completed',
       rejected: 'Rejected',
       cancelled: 'Cancelled',
@@ -539,7 +700,7 @@ function initializeSocketListeners() {
     };
 
     const updatedStatus =
-      statusMap[String(appointment.status || '').toLowerCase()];
+      statusMap[getAppointmentStatusKey(appointment.status)];
 
     if (!updatedStatus) return;
 
@@ -552,6 +713,11 @@ function initializeSocketListeners() {
       ) {
         pendingCancellationUpdateIds.add(appointmentId);
       }
+
+      ensureAppointmentVisibleInActiveFilter({
+        ...appointment,
+        status: updatedStatus
+      });
 
       loadAppointments();
       return;
@@ -571,7 +737,8 @@ function initializeSocketListeners() {
         new Date().toISOString()
       : existingAppointment.cancelledAt;
 
-    updateAppointmentInState(appointmentId, {
+    const updatedAppointment = {
+      ...existingAppointment,
       ...appointment,
       status: updatedStatus,
 
@@ -595,26 +762,40 @@ function initializeSocketListeners() {
       hasUnreadUpdate: isStudentCancellation
         ? true
         : existingAppointment.hasUnreadUpdate
+    };
+
+    ensureAppointmentVisibleInActiveFilter(updatedAppointment);
+
+    updateAppointmentInState(appointmentId, {
+      ...updatedAppointment
     });
 
     if (isStudentCancellation) {
       Toast.info('A student has cancelled an appointment.');
     }
-  });
+  };
 
-  socket.on('connect', () => {
+  appointmentSocketHandlers.connect = () => {
+    if (!isAppointmentsActive) return;
+
     if (hasConnectedBefore) {
       console.log('[Socket] Reconnected. Refreshing appointments...');
       loadAppointments();
     }
 
     hasConnectedBefore = true;
-  });
+  };
+
+  socket.on('appointment:created', appointmentSocketHandlers.created);
+  socket.on('appointment:updated', appointmentSocketHandlers.updated);
+  socket.on('connect', appointmentSocketHandlers.connect);
 }
 
 async function loadAppointments() {
   const container = document.getElementById('admin-appointments-list');
   if (!container) return;
+
+  const currentSession = appointmentsSession;
 
   container.innerHTML = `
     <div style="text-align: center; padding: var(--space-8);">
@@ -625,6 +806,8 @@ async function loadAppointments() {
 
   try {
     const appointments = await AppointmentService.getAllAppointments();
+
+    if (!isAppointmentsActive || currentSession !== appointmentsSession) return;
 
     if (!Array.isArray(appointments)) {
       container.innerHTML = `
@@ -709,6 +892,8 @@ async function loadAppointments() {
 
     renderAppointments();
   } catch (error) {
+    if (!isAppointmentsActive || currentSession !== appointmentsSession) return;
+
     console.error('[Appointments] Failed to load appointments:', error);
 
     container.innerHTML = `
@@ -730,6 +915,8 @@ function truncateAtWord(text, maxLength) {
 }
 
 function renderAppointments() {
+  if (!isAppointmentsActive) return;
+
   const container = document.getElementById('admin-appointments-list');
   if (!container) return;
 
@@ -771,9 +958,7 @@ function renderAppointments() {
 
   // Apply status and search filters.
   const filtered = appointments.filter(apt => {
-    const status = getAppointmentStatus(apt.status);
-
-    if (activeFilter !== 'all' && status !== activeFilter) {
+    if (!matchesAppointmentFilter(apt, activeFilter)) {
       return false;
     }
 
@@ -1036,9 +1221,17 @@ window.adminApprove = async (id) => {
       return;
     }
 
-    updateAppointmentInState(id, {
+    const updatedAppointment = {
+      ...getAppointmentById(id),
       status: 'Approved',
       approvedAt: new Date().toISOString()
+    };
+
+    ensureAppointmentVisibleInActiveFilter(updatedAppointment);
+
+    updateAppointmentInState(id, {
+      status: 'Approved',
+      approvedAt: updatedAppointment.approvedAt
     });
 
     Toast.success('Appointment approved. Patient is now eligible for on-site check-in.');
@@ -1074,6 +1267,13 @@ window.adminReject = (id) => {
         return false;
       }
 
+      const updatedAppointment = {
+        ...getAppointmentById(id),
+        status: 'Rejected'
+      };
+
+      ensureAppointmentVisibleInActiveFilter(updatedAppointment);
+
       updateAppointmentInState(id, {
         status: 'Rejected',
         rejectionReason: reason,
@@ -1103,6 +1303,13 @@ window.adminCheckIn = async (id) => {
       Toast.error(res.message || 'Unable to check in patient.');
       return;
     }
+
+    const updatedAppointment = {
+      ...getAppointmentById(id),
+      status: 'Checked In'
+    };
+
+    ensureAppointmentVisibleInActiveFilter(updatedAppointment);
 
     updateAppointmentInState(id, {
       status: 'Checked In',
@@ -1167,6 +1374,8 @@ window.adminReschedule = async (id, currentDate, currentTime) => {
         status: 'Pending',
         rescheduledAt: new Date().toISOString()
       });
+
+      ensureAppointmentVisibleInActiveFilter(getAppointmentById(id));
 
       Toast.success(`Appointment successfully rescheduled to ${Utils.formatDate(newDate)} at ${newTime}`);
     }
@@ -1257,6 +1466,8 @@ window.adminViewDetails = (id) => {
 
   if (!apt) return;
 
+  window.currentAdminAppointment = apt;
+
   Modal.confirm({
     title: `Medical Record - ${Utils.escapeHtml(apt.matricNo || 'N/A')}`,
     message: `
@@ -1331,4 +1542,3 @@ window.adminViewDetails = (id) => {
     cancelText: 'Close'
   });
 };
-

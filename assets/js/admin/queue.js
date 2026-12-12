@@ -28,20 +28,50 @@ let completedQueueTimer = null;
 
 let suppressQueueSocketRefresh = false;
 
-document.addEventListener('DOMContentLoaded', () => {
-  if (!Navigation.requireAuth('admin')) return;
+let isQueuePageActive = false;
+let queuePageSession = 0;
+let queueControlsController = null;
 
-  Header.render('Clinic Queue Management & Callboard');
-  AdminSidebar.render();
+export async function initializeQueue() {
+    if (isQueuePageActive) return;
+    if (!Navigation.requireAuth('admin')) return;
 
-  initControls();
+    isQueuePageActive = true;
+    queuePageSession++;
 
-  refreshQueue();
-  loadActivePatient();
+    queueControlsController = new AbortController();
 
-  socket.on('queue:created', handleQueueChange);
-  socket.on('queue:updated', handleQueueChange);
-});
+    initControls();
+
+    socket.off('queue:created', handleQueueChange);
+    socket.off('queue:updated', handleQueueChange);
+
+    socket.on('queue:created', handleQueueChange);
+    socket.on('queue:updated', handleQueueChange);
+
+    updateActiveStatusFilterTab();
+
+    refreshQueue();
+    loadActivePatient();
+}
+
+export function destroyQueue() {
+    isQueuePageActive = false;
+    queuePageSession++;
+
+    socket.off('queue:created', handleQueueChange);
+    socket.off('queue:updated', handleQueueChange);
+
+    queueControlsController?.abort();
+    queueControlsController = null;
+
+    if (completedQueueTimer) {
+        clearTimeout(completedQueueTimer);
+        completedQueueTimer = null;
+    }
+
+    suppressQueueSocketRefresh = false;
+}
 
 function showQueueLoader() {
     const queueList = document.getElementById('queue-list');
@@ -57,6 +87,7 @@ function showQueueLoader() {
 }
 
 function handleQueueChange(data) {
+    if (!isQueuePageActive) return;
     if (!data?.queue) return;
 
     // The pending action already schedules its own queue refresh.
@@ -68,21 +99,37 @@ function handleQueueChange(data) {
     loadActivePatient();
 }
 
+function updateActiveStatusFilterTab() {
+    const tabs = document.getElementById('queue-status-tabs');
+
+    if (!tabs) return;
+
+    tabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
+        btn.classList.toggle(
+            'active',
+            btn.dataset.status === activeStatusFilter
+        );
+    });
+}
+
 function initControls() {
     const tabs = document.getElementById('queue-status-tabs');
 
     if (tabs) {
+        updateActiveStatusFilterTab();
+
         tabs.querySelectorAll('.tab-filter-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                tabs.querySelectorAll('.tab-filter-btn').forEach(b => {
-                    b.classList.remove('active');
-                });
+                const selectedFilter = btn.dataset.status;
 
-                btn.classList.add('active');
-                activeStatusFilter = btn.dataset.status;
+                if (selectedFilter === activeStatusFilter) return;
+
+                activeStatusFilter = selectedFilter;
+
+                updateActiveStatusFilterTab();
 
                 refreshQueue();
-            });
+            }, { signal: queueControlsController.signal });
         });
     }
 
@@ -116,7 +163,7 @@ function initControls() {
                 window.qmCancelQueueDirect(action.dataset.queueId);
                 return;
             }
-        });
+        }, { signal: queueControlsController.signal });
     }
 
     // Caller console buttons
@@ -155,7 +202,7 @@ function initControls() {
             } finally {
                 updateCallerUI();
             }
-        });
+        }, { signal: queueControlsController.signal });
     }
 
     // Start consultation
@@ -193,7 +240,7 @@ function initControls() {
             } finally {
                 updateCallerUI();
             }
-        });
+        }, { signal: queueControlsController.signal });
     }
 
     // Complete visit
@@ -241,6 +288,8 @@ function initControls() {
 
                 // After 2 seconds, move the patient into History.
                 completedQueueTimer = setTimeout(() => {
+                    if (!isQueuePageActive) return;
+
                     recentlyCompletedQueueId = null;
                     completedQueueTimer = null;
 
@@ -259,7 +308,7 @@ function initControls() {
             } finally {
                 updateCallerUI();
             }
-        });
+        }, { signal: queueControlsController.signal });
     }
 
     // Mark active patient as No Show
@@ -300,6 +349,8 @@ function initControls() {
                 },
 
                 onAfterClose: async () => {
+                    if (!isQueuePageActive) return;
+
                     if (completedQueueTimer) {
                         clearTimeout(completedQueueTimer);
                         completedQueueTimer = null;
@@ -318,7 +369,7 @@ function initControls() {
                     scheduleQueueHistoryMove(patientId);
                 }
             });
-        });
+        }, { signal: queueControlsController.signal });
     }
 
     // Emergency override requires a backend implementation.
@@ -367,14 +418,20 @@ function scheduleQueueHistoryMove(patientId) {
         completedQueueTimer = null;
     }
 
+    const currentSession = queuePageSession;
+
     completedQueueTimer = setTimeout(async () => {
         completedQueueTimer = null;
+
+        if (!isQueuePageActive || currentSession !== queuePageSession) return;
 
         // Bring the affected patient into view before the animation.
         scrollQueueItemIntoView(patientId);
 
         // Allow scrolling to settle.
         await new Promise(resolve => setTimeout(resolve, 400));
+
+        if (!isQueuePageActive || currentSession !== queuePageSession) return;
 
         recentlyCompletedQueueId = null;
         shouldAnimateQueueMovement = true;
@@ -414,6 +471,8 @@ function scrollQueueItemIntoView(patientId) {
 }
 
 async function refreshQueue() {
+    if (!isQueuePageActive) return;
+
     queueRefreshRequested = true;
     showQueueLoader();
 
@@ -421,12 +480,19 @@ async function refreshQueue() {
         return queueRefreshPromise;
     }
 
+    const currentSession = queuePageSession;
+
+    const isCurrentPage = () =>
+        isQueuePageActive && currentSession === queuePageSession;
+
     queueRefreshPromise = (async () => {
         try {
-            while (queueRefreshRequested) {
+            while (queueRefreshRequested && isCurrentPage()) {
                 queueRefreshRequested = false;
 
                 const queue = await QueueService.getQueue();
+
+                if (!isCurrentPage()) return;
 
                 const waitingCount = queue.filter(
                     q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING
@@ -449,10 +515,10 @@ async function refreshQueue() {
                 renderQueueTable(queue, {
                     animate: shouldAnimate
                 });
-
-                AdminSidebar.render();
             }
         } catch (err) {
+            if (!isCurrentPage()) return;
+
             console.error('[Queue] Error refreshing queue:', err);
             Toast.error(
                 'Unable to refresh the patient queue. Please try again.'
@@ -466,10 +532,20 @@ async function refreshQueue() {
 }
 
 async function loadActivePatient() {
+    if (!isQueuePageActive) return;
+
+    const currentSession = queuePageSession;
+
     try {
-        currentActiveItem = await QueueService.getActivePatient();
+        const patient = await QueueService.getActivePatient();
+
+        if (!isQueuePageActive || currentSession !== queuePageSession) return;
+
+        currentActiveItem = patient;
         updateCallerUI();
     } catch (err) {
+        if (!isQueuePageActive || currentSession !== queuePageSession) return;
+
         console.error('[QueueManagement] Failed to load active patient:', err);
         currentActiveItem = null;
         updateCallerUI();
@@ -947,6 +1023,8 @@ function renderQueueTable(queue, { animate = false } = {}) {
 
 // Global direct row triggers
 window.qmCallDirect = async (id, queueNum) => {
+  if (!isQueuePageActive) return;
+
   const result = await QueueService.callPatient(id);
   if (!result.success) { Toast.warning(result.message); return; }
   Toast.success(`Calling Ticket ${queueNum}`);
@@ -954,19 +1032,27 @@ window.qmCallDirect = async (id, queueNum) => {
 };
 
 window.qmStartDirect = async (id) => {
+  if (!isQueuePageActive) return;
+
   await QueueService.startConsultation(id);
   Toast.success('Consultation session initiated.');
   refreshQueue();
 };
 
 window.qmCompleteDirect = async (id) => {
+  if (!isQueuePageActive) return;
+
   await QueueService.completeVisit(id);
   Toast.success('Visit finalized.');
   refreshQueue();
 };
 
 window.qmMarkNoShowDirect = async (id) => {
+    if (!isQueuePageActive) return;
+
     const queue = await QueueService.getQueue();
+
+    if (!isQueuePageActive) return;
 
     const patient = queue.find(q =>
         String(q.id) === String(id) ||
@@ -1008,6 +1094,8 @@ window.qmMarkNoShowDirect = async (id) => {
         },
 
         onAfterClose: async () => {
+            if (!isQueuePageActive) return;
+
             if (completedQueueTimer) {
                 clearTimeout(completedQueueTimer);
                 completedQueueTimer = null;
@@ -1029,7 +1117,11 @@ window.qmMarkNoShowDirect = async (id) => {
 };
 
 window.qmCancelQueueDirect = async (id) => {
+    if (!isQueuePageActive) return;
+
     const queue = await QueueService.getQueue();
+
+    if (!isQueuePageActive) return;
 
     const patient = queue.find(q =>
         String(q.id) === String(id) ||
@@ -1162,6 +1254,8 @@ window.qmCancelQueueDirect = async (id) => {
         },
 
         onAfterClose: async () => {
+            if (!isQueuePageActive) return;
+
             if (completedQueueTimer) {
                 clearTimeout(completedQueueTimer);
                 completedQueueTimer = null;
@@ -1224,5 +1318,3 @@ window.qmCancelQueueDirect = async (id) => {
 
     requestAnimationFrame(() => reasonInput.focus());
 };
-
-

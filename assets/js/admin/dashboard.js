@@ -7,8 +7,6 @@ import { Navigation } from '../core/navigation.js';
 
 import { Storage } from '../core/storage.js';
 import { APP_CONFIG } from '../core/config.js';
-import { AdminSidebar } from '../components/admin-sidebar.js';
-import { Header } from '../components/header.js';
 import { QueueService } from '../services/queue-service.js';
 import { AppointmentService } from '../services/appointment-service.js';
 import { DoctorService } from '../services/doctor-service.js';
@@ -20,11 +18,21 @@ import { SyncManager } from '../core/sync-manager.js';
 
 let currentCallerItem = null;
 let adminDashboardPoller = null;
+let dashboardController = null;
+let isDashboardActive = false;
 
-document.addEventListener('DOMContentLoaded', () => {
+export function initializeAdminDashboard() {
   if (!Navigation.requireAuth('admin')) return;
+
+  if (isDashboardActive) return;
+
+  isDashboardActive = true;
+  dashboardController = new AbortController();
+
   DoctorService.purgeLegacyDemoDoctors();
+
   let user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
+
   if (!user || user.role !== 'admin') {
     if (APP_CONFIG.USE_MOCK_DATA) {
       user = {
@@ -34,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
         role: 'admin',
         department: 'Health Centre Administration'
       };
+
       Storage.set(APP_CONFIG.STORAGE_KEYS.AUTH_USER, user);
     } else {
       window.location.href = 'login.html';
@@ -49,11 +58,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const greeting = document.getElementById('admin-welcome-name');
+
   if (greeting) greeting.textContent = 'Welcome, ' + user.name + '.';
-  Header.render('Staff Dashboard');
-  AdminSidebar.render();
 
   setupCallerControls();
+  setupDashboardActions();
+
   refreshDashboardData();
 
   adminDashboardPoller = SyncManager.createPoller({
@@ -62,13 +72,44 @@ document.addEventListener('DOMContentLoaded', () => {
     fetchFn: () => refreshDashboardData(),
     immediate: false
   });
+
   adminDashboardPoller.start();
-});
+}
+
+export function destroyAdminDashboard() {
+  if (!isDashboardActive) return;
+
+  isDashboardActive = false;
+
+  dashboardController?.abort();
+  dashboardController = null;
+
+  if (adminDashboardPoller) {
+    adminDashboardPoller.stop();
+    adminDashboardPoller = null;
+  }
+
+  if (window.quickApproveRequest === quickApproveRequest) {
+    delete window.quickApproveRequest;
+  }
+
+  if (window.quickRejectRequest === quickRejectRequest) {
+    delete window.quickRejectRequest;
+  }
+
+  currentCallerItem = null;
+}
 
 async function refreshDashboardData() {
-  const appointments = await AppointmentService.getAllAppointments();
-  const queue = await QueueService.getQueue();
-  const doctors = await DoctorService.getAllDoctors();
+  if (!isDashboardActive) return;
+
+  const [appointments, queue, doctors] = await Promise.all([
+    AppointmentService.getAllAppointments(),
+    QueueService.getQueue(),
+    DoctorService.getAllDoctors()
+  ]);
+
+  if (!isDashboardActive) return;
 
   // 1. Calculate Metrics
   const pendingRequests = appointments.filter(a => a.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING).length;
@@ -94,8 +135,6 @@ async function refreshDashboardData() {
 
   // 4. Render Doctor Workloads
   renderDoctorWorkloads(doctors);
-
-  AdminSidebar.render();
 }
 
 function updateCallerDisplay(queue) {
@@ -120,10 +159,11 @@ function updateCallerDisplay(queue) {
     if (elNum) elNum.textContent = currentCallerItem.queueNumber;
     if (elName) elName.textContent = `${currentCallerItem.patientName} (${currentCallerItem.matricNo})`;
     if (elInfo) elInfo.textContent = `${currentCallerItem.serviceName}  -  Status: ${currentCallerItem.status}`;
-    
+
     if (btnStart) {
       btnStart.disabled = (currentCallerItem.status === APP_CONFIG.QUEUE_STATUS.IN_CONSULTATION);
     }
+
     if (btnComplete) {
       btnComplete.disabled = false;
     }
@@ -131,6 +171,8 @@ function updateCallerDisplay(queue) {
 }
 
 function setupCallerControls() {
+  const signal = dashboardController.signal;
+
   const btnCallNext = document.getElementById('btn-call-next');
   const btnStart = document.getElementById('btn-start-consult');
   const btnComplete = document.getElementById('btn-complete-visit');
@@ -138,32 +180,108 @@ function setupCallerControls() {
   if (btnCallNext) {
     btnCallNext.addEventListener('click', async () => {
       const res = await QueueService.callNextPatient();
+
+      if (!isDashboardActive) return;
+
       if (res.success) {
         Toast.success(`Called patient ticket ${res.patient.queueNumber}: ${res.patient.patientName}!`);
         refreshDashboardData();
       } else {
         Toast.info(res.message);
       }
-    });
+    }, { signal });
   }
 
   if (btnStart) {
     btnStart.addEventListener('click', async () => {
       if (!currentCallerItem) return;
+
+      const patientName = currentCallerItem.patientName;
+
       await QueueService.startConsultation(currentCallerItem.id);
-      Toast.success(`Consultation started with ${currentCallerItem.patientName}`);
+
+      if (!isDashboardActive) return;
+
+      Toast.success(`Consultation started with ${patientName}`);
       refreshDashboardData();
-    });
+    }, { signal });
   }
 
   if (btnComplete) {
     btnComplete.addEventListener('click', async () => {
       if (!currentCallerItem) return;
+
+      const patientName = currentCallerItem.patientName;
+      const queueNumber = currentCallerItem.queueNumber;
+
       await QueueService.completeVisit(currentCallerItem.id);
-      Toast.success(`Visit completed for ${currentCallerItem.patientName} (${currentCallerItem.queueNumber})`);
+
+      if (!isDashboardActive) return;
+
+      Toast.success(`Visit completed for ${patientName} (${queueNumber})`);
       refreshDashboardData();
-    });
+    }, { signal });
   }
+}
+
+function setupDashboardActions() {
+  window.quickApproveRequest = quickApproveRequest;
+  window.quickRejectRequest = quickRejectRequest;
+
+  window.addEventListener('storage', handleDashboardStorage, {
+    signal: dashboardController.signal
+  });
+}
+
+function handleDashboardStorage(event) {
+  if (event.key?.startsWith('care_oau_')) {
+    refreshDashboardData();
+  }
+}
+
+function quickApproveRequest(id) {
+  if (!isDashboardActive) return;
+
+  Modal.confirm({
+    title: 'Approve Appointment Request',
+    message: 'Are you sure you want to approve this appointment request?',
+    confirmText: 'Approve Request',
+    confirmClass: 'btn-success',
+    onConfirm: async () => {
+      await AppointmentService.approveAppointment(id);
+
+      if (!isDashboardActive) return;
+
+      Toast.success('Appointment request approved! Ready for patient check-in.');
+      refreshDashboardData();
+    }
+  });
+}
+
+function quickRejectRequest(id) {
+  if (!isDashboardActive) return;
+
+  Modal.confirm({
+    title: 'Reject Appointment Request',
+    message: '<label class="form-label" for="rejection-reason">Reason for rejection</label><textarea id="rejection-reason" class="form-control" rows="3"></textarea>',
+    confirmText: 'Reject Request',
+    confirmClass: 'btn-danger',
+    onConfirm: async () => {
+      const reason = document.getElementById('rejection-reason').value.trim();
+
+      if (!reason) {
+        Toast.warning('Please enter a reason.');
+        return false;
+      }
+
+      await AppointmentService.rejectAppointment(id, reason);
+
+      if (!isDashboardActive) return;
+
+      Toast.warning('Appointment request rejected.');
+      refreshDashboardData();
+    }
+  });
 }
 
 function renderPendingTable(appointments) {
@@ -254,28 +372,3 @@ function renderDoctorWorkloads(doctors) {
     </div>
   `;
 }
-
-// Global quick approve / reject actions
-window.quickApproveRequest = async (id) => {
-  await AppointmentService.approveAppointment(id);
-  Toast.success('Appointment request approved! Ready for patient check-in.');
-  refreshDashboardData();
-};
-
-window.quickRejectRequest = (id) => {
-  Modal.confirm({
-    title: 'Reject Appointment Request',
-    message: '<label class="form-label" for="rejection-reason">Reason for rejection</label><textarea id="rejection-reason" class="form-control" rows="3"></textarea>',
-    confirmText: 'Reject Request',
-    confirmClass: 'btn-danger',
-    onConfirm: async () => {
-      const reason = document.getElementById('rejection-reason').value.trim();
-      if (!reason) { Toast.warning('Please enter a reason.'); return false; }
-      await AppointmentService.rejectAppointment(id, reason);
-      Toast.warning('Appointment request rejected.');
-      refreshDashboardData();
-    }
-  });
-};
-
-window.addEventListener('storage', event => { if (event.key?.startsWith('care_oau_')) refreshDashboardData(); });

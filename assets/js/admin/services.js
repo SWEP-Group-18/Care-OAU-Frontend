@@ -14,27 +14,46 @@ import { Toast } from '../components/toast.js';
 import { Dropdown } from '../components/dropdown.js';
 import { FormValidator } from '../components/form-validation.js';
 
-document.addEventListener('DOMContentLoaded', () => {
+let isServicesPageActive = false;
+let servicesPageSession = 0;
+let servicesControlsController = null;
+
+export async function initializeServices() {
   if (!Navigation.requireAuth('admin')) return;
-  Header.render('Medical Service Configuration');
-  AdminSidebar.render();
+
+  isServicesPageActive = true;
+  servicesPageSession++;
+
+  servicesControlsController = new AbortController();
 
   initControls();
-  loadServicesTable();
-});
+  await loadServicesTable();
+}
+
+export function destroyServices() {
+  isServicesPageActive = false;
+  servicesPageSession++;
+
+  servicesControlsController?.abort();
+  servicesControlsController = null;
+}
 
 function initControls() {
+  const signal = servicesControlsController?.signal;
+
   const btnAdd = document.getElementById('btn-add-service');
   if (btnAdd) {
     btnAdd.addEventListener('click', () => {
       openServiceModal(null);
-    });
+    }, { signal });
   }
 
   const form = document.getElementById('form-service');
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+
+      const session = servicesPageSession;
 
       const serviceId = document.getElementById('service-id').value;
       const nameInput = document.getElementById('service-name');
@@ -93,10 +112,15 @@ function initControls() {
 
       try {
         await MedicalService.saveService(serviceData);
+
+        if (!isServicesPageActive || session !== servicesPageSession) return;
+
         Modal.close('service-form-modal');
         Toast.success(serviceId ? 'Service configuration updated successfully!' : 'New clinical service created successfully!');
         await loadServicesTable();
       } catch (err) {
+        if (!isServicesPageActive || session !== servicesPageSession) return;
+
         console.error('[AdminServices] Save failed:', err);
         Toast.error(err.message || 'Failed to save medical service.');
       } finally {
@@ -105,16 +129,21 @@ function initControls() {
           submitBtn.textContent = originalBtnText;
         }
       }
-    });
+    }, { signal });
   }
 }
 
 async function loadServicesTable() {
+  if (!isServicesPageActive) return;
+
+  const session = servicesPageSession;
   const tbody = document.getElementById('services-tbody');
   if (!tbody) return;
 
   try {
     const services = await MedicalService.getAllServices();
+
+    if (!isServicesPageActive || session !== servicesPageSession) return;
 
     if (!Array.isArray(services) || services.length === 0) {
       tbody.innerHTML = `
@@ -162,6 +191,8 @@ async function loadServicesTable() {
       </article>`;
     }).join('');
   } catch (err) {
+    if (!isServicesPageActive || session !== servicesPageSession) return;
+
     console.error('[AdminServices] Failed to load services:', err);
     tbody.innerHTML = `
       <div style="grid-column: 1 / -1; text-align: center; padding: var(--space-8); background: var(--color-surface); border: 1px solid var(--color-danger); border-radius: var(--radius-lg);">
@@ -173,6 +204,8 @@ async function loadServicesTable() {
 }
 
 function openServiceModal(srv = null) {
+  if (!isServicesPageActive) return;
+
   const modalTitle = document.getElementById('service-modal-title');
   const idInput = document.getElementById('service-id');
   const nameInput = document.getElementById('service-name');
@@ -212,26 +245,51 @@ function openServiceModal(srv = null) {
 
 // Global actions
 window.editMedicalService = async (publicId) => {
-  const srv = await MedicalService.getServiceByPublicId(publicId);
-  if (srv) {
-    openServiceModal(srv);
-  } else {
-    Toast.error('Service details could not be found.');
+  if (!isServicesPageActive) return;
+
+  const session = servicesPageSession;
+
+  try {
+    const srv = await MedicalService.getServiceByPublicId(publicId);
+
+    if (!isServicesPageActive || session !== servicesPageSession) return;
+
+    if (srv) {
+      openServiceModal(srv);
+    } else {
+      Toast.error('Service details could not be found.');
+    }
+  } catch (err) {
+    if (!isServicesPageActive || session !== servicesPageSession) return;
+
+    Toast.error(err.message || 'Failed to load service details.');
   }
 };
 
 window.toggleServiceActiveStatus = async (publicId) => {
+  if (!isServicesPageActive) return;
+
+  const session = servicesPageSession;
+
   try {
     await MedicalService.toggleStatus(publicId);
+
+    if (!isServicesPageActive || session !== servicesPageSession) return;
+
     Toast.info('Service status updated successfully.');
     await loadServicesTable();
   } catch (err) {
+    if (!isServicesPageActive || session !== servicesPageSession) return;
+
     Toast.error(err.message || 'Failed to update service status.');
   }
 };
 
 window.deleteMedicalService = (publicId, serviceName) => {
+  if (!isServicesPageActive) return;
+
   const title = serviceName || 'this clinical service';
+
   Modal.confirm({
     title: 'Delete Clinical Service',
     message: `
@@ -244,11 +302,20 @@ window.deleteMedicalService = (publicId, serviceName) => {
     cancelText: 'Cancel',
     confirmClass: 'btn-danger',
     onConfirm: async () => {
+      if (!isServicesPageActive) return;
+
+      const session = servicesPageSession;
+
       try {
         await MedicalService.deleteService(publicId);
+
+        if (!isServicesPageActive || session !== servicesPageSession) return;
+
         Toast.info(`Service "${title}" removed successfully.`);
         await loadServicesTable();
       } catch (err) {
+        if (!isServicesPageActive || session !== servicesPageSession) return;
+
         console.error('[AdminServices] Delete failed:', err);
         Toast.error(err.message || 'Failed to remove service.');
       }
