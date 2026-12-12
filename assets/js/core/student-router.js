@@ -90,8 +90,17 @@ function highlightPendingRoute(url) {
 
     if (isActive) {
       link.setAttribute('aria-current', 'page');
+
+      if (!link.querySelector('.active-indicator')) {
+        const indicator = document.createElement('i');
+        indicator.className = 'active-indicator';
+        link.appendChild(indicator);
+      }
     } else {
       link.removeAttribute('aria-current');
+
+      const indicator = link.querySelector('.active-indicator');
+      if (indicator) indicator.remove();
     }
   });
 }
