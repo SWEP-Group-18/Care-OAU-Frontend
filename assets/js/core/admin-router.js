@@ -347,6 +347,9 @@ function handleNavigationClick(event) {
 
   event.preventDefault();
 
+// Immediately update the desktop and mobile navigation.
+  highlightPendingRoute(targetUrl.href);
+
   navigate(targetUrl.href, true, true);
 }
 
