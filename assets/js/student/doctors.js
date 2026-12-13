@@ -44,12 +44,18 @@ function updateSelectedDateLabel() {
   const label = document.getElementById('selected-date-label');
   if (!label) return;
 
-  label.textContent = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-GB', {
+  const today = getTodayDate();
+
+  const formattedDate = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-GB', {
     weekday: 'long',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric'
   });
+
+  label.textContent = selectedDate === today
+    ? `Today · ${formattedDate}`
+    : formattedDate;
 }
 
 function doctorState(doctor) {
