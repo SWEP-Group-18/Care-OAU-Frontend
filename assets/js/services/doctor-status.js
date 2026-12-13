@@ -4,8 +4,14 @@ import { INITIAL_APPOINTMENTS } from '../data/mock-data.js';
 import { Api } from './api-client.js';
 
 export const DOCTOR_STATUSES = ['Available', 'In Consultation', 'On Break', 'Arriving Soon', 'Off Duty', 'On Leave'];
-export const statusTone = status => ({ Available: 'success', 'In Consultation': 'info', 'On Break': 'warning', 'Arriving Soon': 'info', 'Off Duty': 'neutral', 'On Leave': 'neutral' })[status] || 'neutral';
-export const dateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+export const statusTone = status => ({
+  Available: 'success',
+  'In Consultation': 'in-consultation',
+  'On Break': 'warning',
+  'Arriving Soon': 'info',
+  'Off Duty': 'neutral',
+  'On Leave': 'neutral'
+})[status] || 'neutral';export const dateKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 export function attendanceStatus(doctor, date = dateKey()) {
   if (!doctor) return 'Available';
