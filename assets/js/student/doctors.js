@@ -1,3 +1,4 @@
+
 import { attendanceStatus, attendanceAllowsDate } from '../services/doctor-status.js';
 import { Utils } from '../core/utils.js';
 import { availableSlots, localDate } from '../services/availability.js';
@@ -22,8 +23,10 @@ const escape = value => Utils.escapeHtml(String(value ?? ''));
 const specialtyOf = doctor => doctor.specialization || doctor.specialty || 'General Medicine';
 
 const formatDate = date => new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', {
+  weekday: 'short',
   day: 'numeric',
-  month: 'short'
+  month: 'short',
+  year: 'numeric'
 });
 
 const formatTime = (time) => {
@@ -36,6 +39,18 @@ const formatTime = (time) => {
 
   return `${String(hour12).padStart(2, '0')}:${minutes} ${period}`;
 };
+
+function updateSelectedDateLabel() {
+  const label = document.getElementById('selected-date-label');
+  if (!label) return;
+
+  label.textContent = new Date(`${selectedDate}T12:00:00`).toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+}
 
 function doctorState(doctor) {
   const statusMap = {
@@ -58,7 +73,7 @@ function doctorState(doctor) {
     next: doctor.nextAvailable || null,
     isAvailable: doctor.isAvailable === true &&
       !['off_duty', 'on_leave'].includes(String(doctor.status || '').toLowerCase())
-    };
+  };
 }
 
 function renderCard(doctor) {
@@ -96,7 +111,7 @@ function renderCard(doctor) {
       <div><dt>Appointment slots</dt><dd class="availability-slots ${state.remaining ? '' : 'availability-slots--empty'}">${state.remaining} ${state.remaining === 1 ? 'slot' : 'slots'} left</dd></div>
       <div><dt>Next available</dt><dd>${escape(nextLabel)}</dd></div>
     </dl>
-        <div class="availability-actions">
+    <div class="availability-actions">
       ${state.isAvailable
         ? `<a class="button button-primary" href="${escape(href(selectedDate))}" aria-label="Book appointment with ${escape(doctor.name)}">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -125,24 +140,26 @@ let currentAvailabilityState = {
 function refreshSpecialties(doctorsList = []) {
   const select = document.getElementById('filter-specialty');
   if (!select) return;
+
   const values = [...new Set(doctorsList.map(specialtyOf))].sort();
+
   if (!values.includes(specialty)) specialty = 'All';
-  select.replaceChildren(new Option('All specialties', 'All'), ...values.map(value => new Option(value, value)));
+
+  select.replaceChildren(
+    new Option('All Specialties', 'All'),
+    ...values.map(value => new Option(value, value))
+  );
+
   select.value = specialty;
 }
 
 function renderDoctors() {
   const listEl = document.getElementById('doctor-list');
-  const countEl = document.getElementById('doctors-on-duty-count');
   const summaryEl = document.getElementById('doctor-results-summary');
-  const updatedEl = document.getElementById('filter-updated-text');
-  if (!listEl || !countEl || !summaryEl || !updatedEl) return;
-
-  updatedEl.textContent = `For ${formatDate(selectedDate)} · Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  if (!listEl || !summaryEl) return;
 
   // Loading state
   if (currentAvailabilityState.status === 'loading') {
-    countEl.textContent = 'Checking duty schedules';
     summaryEl.textContent = 'Loading doctor records...';
     listEl.innerHTML = `
       <div class="availability-loading" role="status" aria-live="polite">
@@ -154,11 +171,8 @@ function renderDoctors() {
 
   const allDoctors = currentAvailabilityState.doctors || [];
 
-  // When no doctors exist (either empty confirmed, unavailable/not seeded yet, or 0 doctors)
+  // When no doctors exist
   if (currentAvailabilityState.status === 'unavailable' || currentAvailabilityState.status === 'empty' || allDoctors.length === 0) {
-    countEl.textContent = '0 doctors on duty';
-    const badge = countEl.closest('.badge');
-    if (badge) badge.className = 'badge badge-neutral';
     summaryEl.textContent = '0 doctors available';
     listEl.innerHTML = `
       <div class="availability-empty">
@@ -177,11 +191,8 @@ function renderDoctors() {
   // Filtered by specialty
   const filtered = allDoctors.filter(doctor => specialty === 'All' || specialtyOf(doctor) === specialty);
 
-  // Filter empty state: records exist, but none match the filter
+  // Filter empty state
   if (filtered.length === 0) {
-    countEl.textContent = '0 doctors on duty';
-    const badge = countEl.closest('.badge');
-    if (badge) badge.className = 'badge badge-neutral';
     summaryEl.textContent = `0 doctors in ${specialty}`;
     listEl.innerHTML = `
       <div class="availability-empty">
@@ -198,10 +209,6 @@ function renderDoctors() {
   }
 
   // Normal populated state
-  const count = filtered.length;
-  countEl.textContent = `${count} ${count === 1 ? 'doctor' : 'doctors'} on duty`;
-  const badge = countEl.closest('.badge');
-  if (badge) badge.className = count > 0 ? 'badge badge-success' : 'badge badge-neutral';
   summaryEl.textContent = `${filtered.length} ${filtered.length === 1 ? 'doctor' : 'doctors'}${specialty === 'All' ? ' across all specialties' : ' in ' + specialty}`;
   listEl.innerHTML = filtered.map(renderCard).join('');
 }
@@ -218,9 +225,29 @@ async function fetchAndDisplayDoctors() {
 
 export function initializeDoctors() {
   if (!Navigation.requireAuth('student')) return;
+
   const dateInput = document.getElementById('filter-date');
+  const specialtyInput = document.getElementById('filter-specialty');
+
+  if (!dateInput || !specialtyInput) return;
+
   dateInput.min = selectedDate;
   dateInput.value = selectedDate;
+
+  updateSelectedDateLabel();
+
+  // Open the native date picker when the field is clicked
+  dateInput.addEventListener('click', () => {
+    if (typeof dateInput.showPicker === 'function') {
+      try {
+        dateInput.showPicker();
+      } catch (error) {
+        // The native input remains clickable as a fallback.
+      }
+    }
+  });
+
+  // Update selected date and reload doctor availability
   dateInput.addEventListener('change', () => {
     if (!dateInput.value || !dateInput.checkValidity()) {
       dateInput.value = selectedDate;
@@ -228,9 +255,11 @@ export function initializeDoctors() {
     }
 
     selectedDate = dateInput.value;
+    updateSelectedDateLabel();
     fetchAndDisplayDoctors();
   });
-  document.getElementById('filter-specialty').addEventListener('change', event => {
+
+  specialtyInput.addEventListener('change', event => {
     specialty = event.target.value;
     renderDoctors();
   });
@@ -238,18 +267,20 @@ export function initializeDoctors() {
   const gridBtn = document.getElementById('view-grid');
   const listBtn = document.getElementById('view-list');
   const grid = document.getElementById('doctor-list');
+
   if (gridBtn && listBtn && grid) {
     grid.classList.add('list-view');
     listBtn.setAttribute('aria-pressed', 'true');
     gridBtn.setAttribute('aria-pressed', 'false');
   }
-  
+
   if (gridBtn && listBtn && grid) {
     gridBtn.addEventListener('click', () => {
       grid.classList.remove('list-view');
       gridBtn.setAttribute('aria-pressed', 'true');
       listBtn.setAttribute('aria-pressed', 'false');
     });
+
     listBtn.addEventListener('click', () => {
       grid.classList.add('list-view');
       listBtn.setAttribute('aria-pressed', 'true');

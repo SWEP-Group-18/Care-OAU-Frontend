@@ -422,3 +422,151 @@
     width: 100% !important;
   }
 }
+
+/* =========================================
+   DOCTOR AVAILABILITY — FILTER CONTROLS
+========================================= */
+
+/* Equal-width filter columns */
+.doctor-availability .filter-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+/* Filter groups */
+.doctor-availability .filter-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Filter labels */
+.doctor-availability .filter-group label {
+  display: block;
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+}
+
+/* Shared control dimensions */
+.doctor-availability #filter-specialty,
+.doctor-availability .date-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid #d5dbe5;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* Specialty Select */
+.doctor-availability #filter-specialty {
+  padding: 0 40px 0 14px;
+  line-height: normal;
+
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364758b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 16px 16px;
+}
+
+/* Date Field Wrapper */
+.doctor-availability .date-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 40px 0 14px;
+
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+/* Formatted Date Text */
+.doctor-availability .date-text {
+  color: #334155;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: normal;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Calendar Icon */
+.doctor-availability .date-field .field-icon {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  color: #64748b;
+  pointer-events: none;
+}
+
+/* Invisible but Functional Native Date Input */
+.doctor-availability .date-native {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* Native Calendar Picker */
+.doctor-availability .date-native::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+/* Focus States */
+.doctor-availability #filter-specialty:focus,
+.doctor-availability .date-field:focus-within {
+  outline: none;
+  border-color: #0a1f5c;
+  box-shadow: 0 0 0 3px rgba(10, 31, 92, 0.12);
+}
+
+/* Mobile Filters */
+@media (max-width: 640px) {
+  .doctor-availability .filter-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* Keep Doctor Availability filter labels in normal title case */
+.doctor-availability .filter-bar .field-label {
+  display: block;
+  text-transform: none !important;
+  font-variant: normal !important;
+  letter-spacing: normal !important;
+  font-size: 13px;
+  font-weight: 600;
+}
