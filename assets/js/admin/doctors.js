@@ -26,6 +26,32 @@ let isDoctorsPageActive = false;
 let doctorsPageSession = 0;
 let doctorsControlsController = null;
 
+function formatDoctorTime(time) {
+  if (!time) return '--';
+
+  const [hours, minutes] = time.split(':');
+  const hour = Number(hours);
+  const period = hour >= 12 ? 'PM' : 'AM';
+
+  return `${String(hour % 12 || 12).padStart(2, '0')}:${minutes} ${period}`;
+}
+
+function formatWorkingDays(days) {
+  const order = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday'
+  ];
+
+  return order
+    .filter(day => days.includes(day))
+    .map(day => day.slice(0, 3));
+}
+
 export async function initializeDoctors() {
   if (isDoctorsPageActive) return;
   if (!Navigation.requireAuth('admin')) return;
@@ -211,47 +237,242 @@ async function loadDoctorsTable() {
         : '<div class="quiet-card"><h3>No doctors added yet</h3><p>Click "Add New Physician" to set up clinic duty rosters.</p></div>';
       return;
     }
+
     tbody.innerHTML = doctors.map(doc => {
       const docName = String(doc.name || 'Doctor').trim();
       const cleanDocName = docName.replace(/^Dr\.?\s*/i, '');
-      const initials = cleanDocName.slice(0, 2).toUpperCase() || 'DR';
+      const initials = cleanDocName
+        .split(/\s+/)
+          .filter(Boolean)
+          .map(name => name[0])
+          .join('')
+          .slice(0, 2)
+          .toUpperCase() || 'DR';
       const specialization = String(doc.specialization || doc.serviceName || doc.title || 'General Medical Consultation').trim();
-      const workingDays = Array.isArray(doc.workingDays) ? doc.workingDays : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-      const startTime = doc.startTime || '08:00';
-      const endTime = doc.endTime || '16:00';
+
+      const workingDays = Array.isArray(doc.workingDays)
+        ? doc.workingDays
+        : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+      const formatTime = time => {
+        const value = String(time || '08:00');
+        const match = value.match(/^(\d{1,2}):(\d{2})/);
+
+        if (!match) return value;
+
+        const hours = Number(match[1]);
+        const minutes = match[2];
+        const period = hours >= 12 ? 'PM' : 'AM';
+
+        return `${String(hours % 12 || 12).padStart(2, '0')}:${minutes} ${period}`;
+      };
+
+      const startTime = formatTime(doc.startTime || '08:00');
+      const endTime = formatTime(doc.endTime || '16:00');
+
       const capacity = parseInt(doc.dailyCapacity, 10) || 25;
       const room = String(doc.room || doc.consultingRoom || 'Consulting Room').trim();
+
       const load = doctorLoad(doc);
       const status = attendanceStatus(doc);
       const percentage = Math.min(100, Math.round((load / capacity) * 100));
+
       const doctorKey = doc.publicId || doc.id;
 
-      return `<article class="management-doctor"><div class="avatar">${Utils.escapeHtml(initials)}</div><div class="management-name"><h3>${Utils.escapeHtml(docName)}</h3><p>${Utils.escapeHtml(specialization)}</p></div><div><span>Working days</span><strong>${workingDays.map(d=>String(d).slice(0,3)).join(', ')}</strong><small>${startTime} – ${endTime}</small></div><div><span>Daily capacity</span><strong>${load} / ${capacity} patients</strong><div class="capacity-bar"><div class="capacity-fill" style="width:${percentage}%"></div></div></div><div><span class="badge badge-${statusTone(status)}">${status}</span>${load >= capacity ? '<span class="badge badge-warning">Fully Booked</span>' : ''}<small>${Utils.escapeHtml(room)}</small></div><div class="management-actions"><div style="display:flex; gap:6px; width:100%;"><button class="btn btn-outline-teal btn-sm" style="flex:1;" onclick="editDoctorSchedule('${doctorKey}')">Edit</button><button type="button" class="btn btn-outline-danger btn-sm" title="Delete physician" onclick="deleteDoctorProfile('${doctorKey}', '${Utils.escapeHtml(docName)}')">Delete</button></div><select class="form-control doctor-status-select" id="status-${doctorKey}" data-doctor-id="${doctorKey}" aria-label="Attendance status for ${Utils.escapeHtml(docName)}">${DOCTOR_STATUSES.map(value => '<option ' + (value === status ? 'selected' : '') + '>' + value + '</option>').join('')}</select>${status === 'Arriving Soon' && doc.expectedArrivalAt ? '<small>Expected at ' + new Date(doc.expectedArrivalAt).toLocaleTimeString('en-GB', {hour:'2-digit',minute:'2-digit'}) + '</small>' : ''}</div></article>`;
+      const dayLabels = [
+        { label: 'M', day: 'Monday' },
+        { label: 'T', day: 'Tuesday' },
+        { label: 'W', day: 'Wednesday' },
+        { label: 'T', day: 'Thursday' },
+        { label: 'F', day: 'Friday' },
+        { label: 'S', day: 'Saturday' },
+        { label: 'S', day: 'Sunday' }
+      ];
+
+      return `
+        <article class="management-doctor">
+
+          <!-- DOCTOR IDENTITY -->
+          <div class="management-identity">
+            <div class="management-avatar">
+              ${Utils.escapeHtml(initials)}
+            </div>
+
+            <div class="management-name">
+              <h3 title="${Utils.escapeHtml(docName)}">
+                ${Utils.escapeHtml(docName)}
+              </h3>
+              <p title="${Utils.escapeHtml(specialization)}">
+                ${Utils.escapeHtml(specialization)}
+              </p>
+            </div>
+          </div>
+
+          <!-- DOCTOR STATUS -->
+          <div class="management-status">
+            <span class="badge badge-${statusTone(status)}">
+              ${Utils.escapeHtml(status)}
+            </span>
+
+            ${load >= capacity
+              ? '<span class="badge badge-warning">Fully Booked</span>'
+              : ''
+            }
+
+            ${doc.room || doc.consultingRoom
+              ? `<small class="management-room" title="${Utils.escapeHtml(room)}">
+                  <svg viewBox="0 0 24 24" fill="none"
+                    stroke="currentColor" stroke-width="1.8"
+                    stroke-linecap="round" stroke-linejoin="round"
+                    aria-hidden="true">
+                    <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/>
+                    <circle cx="12" cy="10" r="2.5"/>
+                  </svg>
+                  <span>${Utils.escapeHtml(room)}</span>
+                </small>`
+              : ''
+            }
+          </div>
+
+          <!-- WORKING DAYS -->
+          <div class="management-working-days">
+            <span class="management-field-label">Working days</span>
+
+            <div class="working-day-chips">
+              ${dayLabels.map(({ label, day }) => `
+                <span
+                  class="working-day-chip ${workingDays.includes(day) ? 'is-active' : ''}"
+                  title="${day}"
+                >
+                  ${label}
+                </span>
+              `).join('')}
+            </div>
+
+            <small>${startTime} – ${endTime}</small>
+          </div>
+
+          <!-- DAILY CAPACITY -->
+          <div class="management-capacity">
+            <span class="management-field-label">Daily capacity</span>
+
+            <strong>${load} / ${capacity} patients</strong>
+
+            <div class="capacity-bar">
+              <div
+                class="capacity-fill ${percentage >= 100 ? 'is-full' : percentage >= 80 ? 'is-high' : ''}"
+                style="width: ${percentage}%"
+              ></div>
+            </div>
+          </div>
+
+          <!-- ACTIONS -->
+          <div class="management-actions">
+
+            <select
+              class="form-control doctor-status-select"
+              id="status-${doctorKey}"
+              data-doctor-id="${doctorKey}"
+              aria-label="Attendance status for ${Utils.escapeHtml(docName)}"
+            >
+              ${DOCTOR_STATUSES.map(value =>
+                '<option ' + (value === status ? 'selected' : '') + '>' + value + '</option>'
+              ).join('')}
+            </select>
+
+            <div class="management-action-buttons">
+
+              <button
+                type="button"
+                class="management-icon-btn management-edit-btn"
+                title="Edit physician"
+                aria-label="Edit ${Utils.escapeHtml(docName)}"
+                onclick="editDoctorSchedule('${doctorKey}')"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 20h9"/>
+                  <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>
+                </svg>
+              </button>
+
+              <button
+                type="button"
+                class="management-icon-btn management-delete-btn"
+                title="Delete physician"
+                aria-label="Delete ${Utils.escapeHtml(docName)}"
+                onclick="deleteDoctorProfile('${doctorKey}', '${Utils.escapeHtml(docName)}')"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"/>
+                  <path d="M8 6V4h8v2"/>
+                  <path d="m19 6-1 14H6L5 6"/>
+                  <path d="M10 11v5M14 11v5"/>
+                </svg>
+              </button>
+
+            </div>
+
+            ${status === 'Arriving Soon' && doc.expectedArrivalAt
+              ? `<small class="management-arrival-note">
+                  Expected at ${new Date(doc.expectedArrivalAt).toLocaleTimeString('en-GB', {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </small>`
+              : ''
+            }
+
+          </div>
+
+        </article>
+      `;
     }).join('');
+
     tbody.querySelectorAll('.doctor-status-select').forEach(select => select.addEventListener('change', () => {
       const id = select.dataset.doctorId;
       const status = select.value;
+
       const save = async minutes => {
         try {
           await saveDoctorStatus(id, status, minutes);
+
           if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
           Toast.success('Doctor attendance updated.');
           loadDoctorsTable();
         }
         catch (error) {
           if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
           Toast.error(error.message);
           loadDoctorsTable();
           return false;
         }
       };
-      if (status !== 'Arriving Soon') { save(); return; }
+
+      if (status !== 'Arriving Soon') {
+        save();
+        return;
+      }
+
       // Do not persist an arrival state without its estimate.
       select.value = attendanceStatus(doctors.find(d => d.id === id || d.publicId === id));
-      Modal.confirm({ title: 'Expected arrival', message: '<label class="form-label" for="doctor-arrival">Expected in</label><select class="form-control" id="doctor-arrival"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select><p class="text-xs text-muted">An estimate does not automatically mark the doctor available. Update attendance when they arrive.</p>', confirmText: 'Save arrival time', onConfirm: () => save(document.getElementById('doctor-arrival').value) });
+
+      Modal.confirm({
+        title: 'Expected arrival',
+        message: '<label class="form-label" for="doctor-arrival">Expected in</label><select class="form-control" id="doctor-arrival"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select><p class="text-xs text-muted">An estimate does not automatically mark the doctor available. Update attendance when they arrive.</p>',
+        confirmText: 'Save arrival time',
+        onConfirm: () => save(document.getElementById('doctor-arrival').value)
+      });
     }));
+
   } catch (err) {
     if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
     console.error('[AdminDoctors] Load error:', err);
     Toast.error(err.message || 'Failed to load doctors.');
   }
