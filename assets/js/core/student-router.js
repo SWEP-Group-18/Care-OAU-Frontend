@@ -14,7 +14,11 @@ const ROUTES = {
     module: '../student/doctors.js',
     initialize: 'initializeDoctors',
     destroy: 'destroyDoctors',
-    headerTitle: 'Doctor Availability'
+    headerTitle: 'Doctor Availability',
+    styles: [
+      '../../css/pages/doctor-availability.css',
+      '../../css/tweak/doctor-availability-tweak.css'
+    ]
   },
   'my-appointments': {
     module: '../student/appointments.js',
@@ -42,6 +46,8 @@ let activePage = null;
 let navigationVersion = 0;
 let styleLoadVersion = 0;
 let socketIOLoadPromise = null;
+
+const stylePromises = new Map();
 
 function loadSocketIO() {
   if (typeof window.io === 'function') {
@@ -119,7 +125,79 @@ function highlightPendingRoute(url) {
   });
 }
 
-async function updatePageStyles(pageDocument, pageUrl) {
+function loadPageStyles(destinationUrls) {
+  return Promise.all(
+    destinationUrls.map(stylesheetUrl => {
+      const existingPromise = stylePromises.get(stylesheetUrl);
+
+      if (existingPromise) {
+        return existingPromise;
+      }
+
+      const existingStyle = [
+        ...document.querySelectorAll('link[rel="stylesheet"]')
+      ].find(link => link.href === stylesheetUrl);
+
+      if (existingStyle) {
+        if (existingStyle.sheet) {
+          return Promise.resolve(existingStyle);
+        }
+
+        const loadPromise = new Promise(resolve => {
+          existingStyle.addEventListener(
+            'load',
+            () => resolve(existingStyle),
+            { once: true }
+          );
+
+          existingStyle.addEventListener(
+            'error',
+            () => {
+              console.error('Failed to load page stylesheet:', stylesheetUrl);
+              resolve(null);
+            },
+            { once: true }
+          );
+        });
+
+        stylePromises.set(stylesheetUrl, loadPromise);
+
+        loadPromise.then(() => {
+          stylePromises.delete(stylesheetUrl);
+        });
+
+        return loadPromise;
+      }
+
+      const newStyle = document.createElement('link');
+      newStyle.rel = 'stylesheet';
+      newStyle.href = stylesheetUrl;
+      newStyle.setAttribute(PAGE_STYLE_ATTRIBUTE, '');
+
+      const loadPromise = new Promise(resolve => {
+        newStyle.onload = () => resolve(newStyle);
+
+        newStyle.onerror = () => {
+          console.error('Failed to load page stylesheet:', stylesheetUrl);
+          newStyle.remove();
+          resolve(null);
+        };
+
+        document.head.appendChild(newStyle);
+      });
+
+      stylePromises.set(stylesheetUrl, loadPromise);
+
+      loadPromise.then(() => {
+        stylePromises.delete(stylesheetUrl);
+      });
+
+      return loadPromise;
+    })
+  );
+}
+
+async function updatePageStyles(pageDocument, pageUrl, routeStyles = []) {
   const currentStyleLoad = ++styleLoadVersion;
 
   const destinationStyles = [
@@ -131,51 +209,22 @@ async function updatePageStyles(pageDocument, pageUrl) {
            href?.includes('/css/tweak/');
   });
 
-  const destinationUrls = destinationStyles.map(link =>
-    new URL(link.getAttribute('href'), pageUrl).href
-  );
+  const destinationUrls = [
+    ...new Set([
+      ...destinationStyles.map(link =>
+        new URL(link.getAttribute('href'), pageUrl).href
+      ),
+      ...routeStyles.map(stylesheet =>
+        new URL(stylesheet, import.meta.url).href
+      )
+    ])
+  ];
 
-  const loadedStyles = [];
-
-  for (const stylesheetUrl of destinationUrls) {
-    const existingStyle = [
-      ...document.querySelectorAll('link[rel="stylesheet"]')
-    ].find(link => link.href === stylesheetUrl);
-
-    if (existingStyle) {
-      loadedStyles.push(existingStyle);
-      continue;
-    }
-
-    const newStyle = document.createElement('link');
-    newStyle.rel = 'stylesheet';
-    newStyle.href = stylesheetUrl;
-    newStyle.setAttribute(PAGE_STYLE_ATTRIBUTE, '');
-
-    const loaded = await new Promise(resolve => {
-      newStyle.onload = () => resolve(true);
-
-      newStyle.onerror = () => {
-        console.error('Failed to load page stylesheet:', stylesheetUrl);
-        resolve(false);
-      };
-
-      document.head.appendChild(newStyle);
-    });
-
-    if (currentStyleLoad !== styleLoadVersion) {
-      newStyle.remove();
-      return;
-    }
-
-    if (loaded) {
-      loadedStyles.push(newStyle);
-    }
-  }
+  const loadedStyles = await loadPageStyles(destinationUrls);
 
   if (currentStyleLoad !== styleLoadVersion) return;
 
-  loadedStyles.forEach(link => {
+  loadedStyles.filter(Boolean).forEach(link => {
     link.setAttribute(PAGE_STYLE_ATTRIBUTE, '');
   });
 
@@ -285,7 +334,17 @@ async function navigate(
   highlightPendingRoute(targetUrl.href);
 
   try {
-    const response = await fetch(requestUrl.href);
+    // Start loading destination CSS immediately.
+    const stylesPromise = loadPageStyles(
+      (route.styles || []).map(stylesheet =>
+        new URL(stylesheet, import.meta.url).href
+      )
+    );
+
+    // Fetch the destination HTML at the same time.
+    const responsePromise = fetch(requestUrl.href);
+
+    const response = await responsePromise;
 
     if (!response.ok) {
       throw new Error(`Page request failed: ${response.status}`);
@@ -305,13 +364,20 @@ async function navigate(
 
     if (currentNavigation !== navigationVersion) return;
 
-    await updatePageStyles(pageDocument, requestUrl.href);
+    // Wait for both route CSS and any other page-specific styles.
+    await Promise.all([
+      stylesPromise,
+      updatePageStyles(pageDocument, requestUrl.href, route.styles || [])
+    ]);
 
     if (currentNavigation !== navigationVersion) return;
 
     await destroyCurrentPage();
 
     if (currentNavigation !== navigationVersion) return;
+
+    // Sync destination page classes before rendering its content.
+    currentContent.className = newContent.className;
 
     currentContent.innerHTML = newContent.innerHTML;
     document.title = pageDocument.title;
@@ -410,6 +476,14 @@ async function startRouter() {
     StudentSidebar.render();
 
     await loadSocketIO();
+
+    if (initialNavigation !== navigationVersion) return;
+
+    await loadPageStyles(
+      (route.styles || []).map(stylesheet =>
+        new URL(stylesheet, import.meta.url).href
+      )
+    );
 
     if (initialNavigation !== navigationVersion) return;
 
