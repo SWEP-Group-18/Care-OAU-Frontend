@@ -570,3 +570,25 @@
   font-size: 13px;
   font-weight: 600;
 }
+
+/* =========================================
+   DOCTOR AVAILABILITY — FILTER ALIGNMENT
+========================================= */
+
+.doctor-availability .filter-bar {
+  display: grid;
+  grid-template-columns: calc(44.8% - 10px) minmax(0, 1fr);
+  column-gap: 24px;
+}
+
+.doctor-availability .filter-bar > .field {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 768px) {
+  .doctor-availability .filter-bar {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
