@@ -88,10 +88,22 @@ function renderCard(doctor) {
     .join('')
     .toUpperCase();
 
-  const href = date => `book-appointment.html?${new URLSearchParams({
-    doctorId: doctor.id,
-    date
-  })}`;
+  const href = date => {
+    const params = new URLSearchParams({
+      doctorId: doctor.publicId || doctor.id,
+      date
+    });
+
+    const serviceId = doctor.serviceId ||
+      doctor.service?.publicId ||
+      doctor.service?.id;
+
+    if (serviceId) {
+      params.set('serviceId', serviceId);
+    }
+
+    return `book-appointment.html?${params}`;
+  };
 
   const nextLabel = state.next
     ? `${state.next.date === selectedDate ? '' : formatDate(state.next.date) + ' · '}${formatTime(state.next.time)}`
@@ -223,6 +235,12 @@ async function fetchAndDisplayDoctors() {
   renderDoctors();
 }
 
+function getTodayDate() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos'
+  }).format(new Date());
+}
+
 export function initializeDoctors() {
   if (!Navigation.requireAuth('student')) return;
 
@@ -231,7 +249,14 @@ export function initializeDoctors() {
 
   if (!dateInput || !specialtyInput) return;
 
-  dateInput.min = selectedDate;
+  const today = getTodayDate();
+
+  dateInput.min = today;
+
+  if (selectedDate < today) {
+    selectedDate = today;
+  }
+
   dateInput.value = selectedDate;
 
   updateSelectedDateLabel();

@@ -360,7 +360,15 @@ async function initServices() {
     srv => String(srv.publicId || srv.id) === String(previousServiceId)
   );
 
-  selectedServiceObj = previousService || openServices[0];
+  const requestedServiceId = new URLSearchParams(location.search).get('serviceId');
+
+  const requestedService = requestedServiceId
+    ? openServices.find(
+        srv => String(srv.publicId || srv.id) === String(requestedServiceId)
+      )
+    : null;
+
+  selectedServiceObj = requestedService || previousService || openServices[0];
 
   const selectedServiceId = selectedServiceObj.publicId || selectedServiceObj.id;
 
@@ -644,6 +652,29 @@ async function initDoctors() {
 	`;
 
 	container.innerHTML = earliestCardHtml + doctorsHtml + guidanceHtml;
+
+  const params = new URLSearchParams(location.search);
+  const requestedDoctorId = params.get('doctorId');
+
+  if (requestedDoctorId) {
+    const requestedDoctor = doctors.find(
+      doctor => String(doctor.publicId || doctor.id) === String(requestedDoctorId)
+    );
+
+    if (requestedDoctor) {
+      selectedDoctorObj = requestedDoctor;
+      isEarliestDoctor = false;
+      earliestMatchedDoctor = null;
+      selectedDateStr = params.get('date') || localDate();
+      selectedTimeStr = '';
+      skippedStep3 = false;
+
+      refreshDoctorSelectionUI(container);
+      updateSummary();
+
+      goToStep(3);
+    }
+  }
 
 	if (btnNext && currentStep === 2) btnNext.disabled = false;
 
