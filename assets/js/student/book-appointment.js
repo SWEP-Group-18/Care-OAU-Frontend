@@ -499,6 +499,18 @@ export function doctorMatchesService(doc, service) {
   return false;
 }
 
+function getDoctorLocation(doctor) {
+  return doctor?.location ||
+    doctor?.consultingRoom ||
+    doctor?.room ||
+    doctor?.schedule?.consultingRoom ||
+    doctor?.schedule?.location ||
+    doctor?.doctor?.location ||
+    doctor?.doctor?.consultingRoom ||
+    doctor?.doctor?.schedule?.consultingRoom ||
+    'Location not assigned';
+}
+
 async function initDoctors() {
 	const container = document.getElementById('doctor-choices-container');
 	const btnNext = document.getElementById('btn-booking-next');
@@ -536,8 +548,21 @@ async function initDoctors() {
 		const rawDoctors = await MedicalService.getServiceDoctors(serviceId);
 
 		doctors = (Array.isArray(rawDoctors) ? rawDoctors : [])
-			.map(fromBackendDoctor)
-			.filter(Boolean);
+      .map((rawDoctor) => {
+        const doctor = fromBackendDoctor(rawDoctor);
+
+        if (!doctor) return null;
+
+        const location = getDoctorLocation(rawDoctor);
+
+        return {
+          ...doctor,
+          location,
+          consultingRoom: location,
+          room: location
+        };
+      })
+      .filter(Boolean);
 
 	} catch (err) {
 		console.error('[BookAppointment] Failed to load service doctors:', err);
