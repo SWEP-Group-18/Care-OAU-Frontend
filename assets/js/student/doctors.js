@@ -107,7 +107,7 @@ function renderCard(doctor) {
 
   const nextLabel = state.next
     ? `${state.next.date === selectedDate ? '' : formatDate(state.next.date) + ' · '}${formatTime(state.next.time)}`
-    : 'No upcoming opening';
+    : 'No available slots';
 
   return `<article class="availability-card" data-doctor-id="${escape(doctor.id)}">
     <div class="availability-card-top">
