@@ -577,7 +577,7 @@
 
 .doctor-availability .filter-bar {
   display: grid;
-  grid-template-columns: calc(44.8% - 10px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 502px;
   column-gap: 24px;
 }
 
