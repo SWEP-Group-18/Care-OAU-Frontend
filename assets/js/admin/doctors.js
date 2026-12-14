@@ -26,31 +26,6 @@ let isDoctorsPageActive = false;
 let doctorsPageSession = 0;
 let doctorsControlsController = null;
 
-function formatDoctorTime(time) {
-  if (!time) return '--';
-
-  const [hours, minutes] = time.split(':');
-  const hour = Number(hours);
-  const period = hour >= 12 ? 'PM' : 'AM';
-
-  return `${String(hour % 12 || 12).padStart(2, '0')}:${minutes} ${period}`;
-}
-
-function formatWorkingDays(days) {
-  const order = [
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday'
-  ];
-
-  return order
-    .filter(day => days.includes(day))
-    .map(day => day.slice(0, 3));
-}
 
 export async function initializeDoctors() {
   if (isDoctorsPageActive) return;
@@ -196,10 +171,11 @@ function initControls() {
           return;
         }
         Modal.close('doctor-form-modal');
-        if (res?.createdOnBackend) {
-          Toast.success(docId ? 'Doctor schedule updated on server!' : 'New physician added to clinic roster in database!');
-        } else {
-          Toast.success(docId ? 'Doctor schedule updated!' : 'Physician added to roster! (Synced across portal)');
+        if (res?.createdOnBackend || res?.updatedOnBackend) {
+          Toast.success(docId
+            ? 'Doctor schedule updated successfully.'
+            : 'New physician added successfully.'
+          );
         }
         await loadDoctorsTable();
       } catch (err) {
@@ -416,59 +392,35 @@ async function loadDoctorsTable() {
 
             </div>
 
-            ${status === 'Arriving Soon' && doc.expectedArrivalAt
-              ? `<small class="management-arrival-note">
-                  Expected at ${new Date(doc.expectedArrivalAt).toLocaleTimeString('en-GB', {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                  })}
-                </small>`
-              : ''
-            }
-
           </div>
 
         </article>
       `;
     }).join('');
 
-    tbody.querySelectorAll('.doctor-status-select').forEach(select => select.addEventListener('change', () => {
+  tbody.querySelectorAll('.doctor-status-select').forEach(select => {
+    select.addEventListener('change', async () => {
       const id = select.dataset.doctorId;
       const status = select.value;
 
-      const save = async minutes => {
-        try {
-          await saveDoctorStatus(id, status, minutes);
+      select.disabled = true;
 
-          if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+      try {
+        await DoctorService.updateDoctorStatus(id, status);
 
-          Toast.success('Doctor attendance updated.');
-          loadDoctorsTable();
-        }
-        catch (error) {
-          if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+        if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
 
-          Toast.error(error.message);
-          loadDoctorsTable();
-          return false;
-        }
-      };
+        Toast.success('Doctor attendance updated.');
+        await loadDoctorsTable();
 
-      if (status !== 'Arriving Soon') {
-        save();
-        return;
+      } catch (error) {
+        if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+        Toast.error(error.message || 'Failed to update doctor attendance.');
+        await loadDoctorsTable();
       }
-
-      // Do not persist an arrival state without its estimate.
-      select.value = attendanceStatus(doctors.find(d => d.id === id || d.publicId === id));
-
-      Modal.confirm({
-        title: 'Expected arrival',
-        message: '<label class="form-label" for="doctor-arrival">Expected in</label><select class="form-control" id="doctor-arrival"><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select><p class="text-xs text-muted">An estimate does not automatically mark the doctor available. Update attendance when they arrive.</p>',
-        confirmText: 'Save arrival time',
-        onConfirm: () => save(document.getElementById('doctor-arrival').value)
-      });
-    }));
+    });
+  });
 
   } catch (err) {
     if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
@@ -588,7 +540,8 @@ window.deleteDoctorProfile = (publicId, doctorName) => {
 
 window.addEventListener('storage', event => {
   if (!isDoctorsPageActive) return;
-  if ([APP_CONFIG.STORAGE_KEYS.DOCTORS, APP_CONFIG.STORAGE_KEYS.APPOINTMENTS].includes(event.key)) {
+
+  if (event.key === APP_CONFIG.STORAGE_KEYS.APPOINTMENTS) {
     loadDoctorsTable();
   }
 });
