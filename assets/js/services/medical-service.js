@@ -365,15 +365,10 @@ export const MedicalService = {
     const cleanId = String(servicePublicId || '').trim();
     if (!cleanId) return null;
 
-    if (!APP_CONFIG.USE_MOCK_DATA) {
-      try {
-        const res = await Api.get(`/services/${cleanId}/earliest-slot`);
-        return res?.data || res;
-      } catch (err) {
-        console.warn(`[MedicalService] Failed to fetch earliest slot for service ${cleanId}:`, err.message);
-      }
-    }
-    return null;
+    if (APP_CONFIG.USE_MOCK_DATA) return null;
+
+    const res = await Api.get(`/services/${cleanId}/earliest-slot`);
+    return res?.data || res;
   },
 
   /**

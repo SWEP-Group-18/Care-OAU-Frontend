@@ -26,6 +26,10 @@ let selectedTimeStr = '';
 let referralCode = '';
 let skippedStep3 = false;
 let earliestMatchedDoctor = null;
+
+let earliestSlotRequest = null;
+let earliestSlotRequestServiceId = null;
+
 let hasServiceDoctors = false;
 
 let isBookingSubmitted = false;
@@ -925,13 +929,29 @@ async function autoSelectSlotForStep3({ prepareOnly = false } = {}) {
   if (!srvId || !hasServiceDoctors) return;
 
   if (isEarliestDoctor) {
-    // 1. Try the backend earliest-slot API first
     if (!APP_CONFIG.USE_MOCK_DATA) {
+      const requestServiceId = String(srvId);
+
+      // Reuse an ongoing request for the same service
+      let request;
+
+      if (
+        earliestSlotRequest &&
+        earliestSlotRequestServiceId === requestServiceId
+      ) {
+        request = earliestSlotRequest;
+      } else {
+        earliestSlotRequestServiceId = requestServiceId;
+        earliestSlotRequest = MedicalService.getEarliestSlot(srvId);
+        request = earliestSlotRequest;
+      }
+
       try {
-        const res = await MedicalService.getEarliestSlot(srvId);
+        const res = await request;
+
         const currentServiceId = selectedServiceObj?.publicId || selectedServiceObj?.id;
 
-        if (String(currentServiceId) !== String(srvId)) return;
+        if (String(currentServiceId) !== requestServiceId || !isEarliestDoctor) return;
 
         const data = res?.data || res;
         const appointment = data?.appointment;
@@ -958,127 +978,28 @@ async function autoSelectSlotForStep3({ prepareOnly = false } = {}) {
             return;
           }
         }
-      } catch (err) {
-        console.warn(
-          '[BookAppointment] Earliest slot API notice:',
-          err?.message || String(err)
-        );
-      }
-    }
 
-    // 2. Load doctors assigned to the selected service
-    let doctors = [];
-
-    try {
-      const rawDoctors = await MedicalService.getServiceDoctors(srvId);
-
-      doctors = (Array.isArray(rawDoctors) ? rawDoctors : [])
-        .map(fromBackendDoctor)
-        .filter((doctor) => doctor && (doctor.publicId || doctor.id));
-
-    } catch (err) {
-      console.warn(
-        '[BookAppointment] Unable to load doctors for earliest availability:',
-        err?.message || String(err)
-      );
-      return;
-    }
-
-    const currentServiceId = selectedServiceObj?.publicId || selectedServiceObj?.id;
-    if (String(currentServiceId) !== String(srvId)) return;
-
-    if (doctors.length === 0) {
-      earliestMatchedDoctor = null;
-      selectedDateStr = '';
-      selectedTimeStr = '';
-      updateSummary();
-      return;
-    }
-
-    // 3. Scan forward and check each doctor's availability
-    const today = new Date();
-
-    for (let offset = 0; offset < 30; offset++) {
-      const d = new Date(today);
-      d.setDate(d.getDate() + offset);
-
-      const dateStr = localDate(d);
-      const availableMatches = [];
-
-      for (const doctor of doctors) {
-        const docId = doctor.publicId || doctor.id;
-        if (!docId) continue;
-
-        let daySlots = [];
-
-        try {
-          daySlots = await AppointmentService.getAvailableSlots({
-            servicePublicId: srvId,
-            date: dateStr,
-            doctorPublicId: docId
-          });
-
-        } catch (err) {
-          console.warn(
-            `[BookAppointment] Unable to check slots for ${doctor.name || docId} on ${dateStr}:`,
-            err?.message || String(err)
-          );
-          continue;
-        }
-
-        const currentServiceId = selectedServiceObj?.publicId || selectedServiceObj?.id;
-        if (String(currentServiceId) !== String(srvId)) return;
-
-        const freeSlot = Array.isArray(daySlots)
-          ? daySlots.find(
-              (slot) =>
-                !slot.full &&
-                slot.status === 'available' &&
-                slot.time
-            )
-          : null;
-
-        if (freeSlot) {
-          availableMatches.push({
-            slot: freeSlot,
-            doctor
-          });
-        }
-      }
-
-      // Find the earliest time across all doctors for this date
-      if (availableMatches.length > 0) {
-        availableMatches.sort((a, b) =>
-          String(a.slot.startTime || a.slot.time)
-            .localeCompare(String(b.slot.startTime || b.slot.time))
-        );
-
-        const earliestMatch = availableMatches[0];
-
-        selectedDateStr = dateStr;
-        selectedTimeStr = earliestMatch.slot.time;
-        earliestMatchedDoctor = earliestMatch.doctor;
+        // Backend returned no valid available appointment
+        earliestMatchedDoctor = null;
+        selectedDateStr = '';
+        selectedTimeStr = '';
 
         if (!prepareOnly) {
-          initDates(selectedDateStr);
           await renderTimeSlots();
         }
 
         updateSummary();
         return;
+
+      } finally {
+        // Clear only the request this call was waiting for
+        if (earliestSlotRequest === request) {
+          earliestSlotRequest = null;
+          earliestSlotRequestServiceId = null;
+        }
       }
     }
 
-    // No available slot was found within the search window
-    earliestMatchedDoctor = null;
-    selectedDateStr = '';
-    selectedTimeStr = '';
-
-    if (!prepareOnly) {
-      await renderTimeSlots();
-    }
-
-    updateSummary();
     return;
   }
 
