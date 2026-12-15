@@ -103,7 +103,6 @@ function initControls() {
     }, { signal });
   }
 
-  // Handle Form Submission
   const form = document.getElementById('form-doctor');
   if (form) {
     form.addEventListener('submit', async (e) => {
@@ -115,15 +114,16 @@ function initControls() {
       const serviceSelect = document.getElementById('doc-service');
       const startTimeInput = document.getElementById('doc-start-time');
       const endTimeInput = document.getElementById('doc-end-time');
-      const capacityInput = document.getElementById('doc-capacity');
       const roomInput = document.getElementById('doc-room');
 
       let isValid = true;
+
       if (!FormValidator.validateRequired(nameInput, 'Doctor Name')) isValid = false;
       if (!FormValidator.validateRequired(titleInput, 'Professional Title')) isValid = false;
 
       const selectedDays = Dropdown.getSelectedDays('doctor-day-selector-container');
       const daysError = document.getElementById('doc-days-error');
+
       if (selectedDays.length === 0) {
         if (daysError) {
           daysError.textContent = 'Select at least one duty working day.';
@@ -134,8 +134,11 @@ function initControls() {
         if (daysError) daysError.style.display = 'none';
       }
 
-      if (!startTimeInput.value || !endTimeInput.value || startTimeInput.value >= endTimeInput.value) { Toast.warning('End time must be after start time.'); isValid = false; }
-      if (!Number.isInteger(Number(capacityInput.value)) || Number(capacityInput.value) < 1) { Toast.warning('Enter a positive whole number for daily capacity.'); isValid = false; }
+      if (!startTimeInput.value || !endTimeInput.value || startTimeInput.value >= endTimeInput.value) {
+        Toast.warning('End time must be after start time.');
+        isValid = false;
+      }
+
       if (!isValid) return;
 
       const serviceOption = serviceSelect.options[serviceSelect.selectedIndex];
@@ -148,7 +151,6 @@ function initControls() {
         workingDays: selectedDays,
         startTime: startTimeInput.value,
         endTime: endTimeInput.value,
-        dailyCapacity: parseInt(capacityInput.value, 10) || 25,
         room: roomInput.value.trim() || 'General Clinic',
         isAdminCreated: true
       };
@@ -159,6 +161,7 @@ function initControls() {
       }
 
       const saveBtn = document.getElementById('btn-save-doctor');
+
       if (saveBtn) {
         saveBtn.disabled = true;
         saveBtn.textContent = 'Saving physician...';
@@ -166,25 +169,31 @@ function initControls() {
 
       try {
         const res = await DoctorService.saveDoctor(doctorData);
+
         if (res && res.success === false) {
           Toast.error(res.message || 'Unable to save doctor profile.');
           return;
         }
+
         Modal.close('doctor-form-modal');
+
         if (res?.createdOnBackend || res?.updatedOnBackend) {
           Toast.success(docId
             ? 'Doctor schedule updated successfully.'
             : 'New physician added successfully.'
           );
         }
+
         await loadDoctorsTable();
+
       } catch (err) {
         console.error('[AdminDoctors] Save error:', err);
         Toast.error(err.message || 'Failed to save doctor.');
+
       } finally {
         if (saveBtn) {
           saveBtn.disabled = false;
-          saveBtn.textContent = 'Save Schedule & Capacity';
+          saveBtn.textContent = 'Save Doctor Schedule';
         }
       }
     }, { signal });
@@ -246,12 +255,14 @@ async function loadDoctorsTable() {
       const startTime = formatTime(doc.startTime || '08:00');
       const endTime = formatTime(doc.endTime || '16:00');
 
-      const capacity = parseInt(doc.dailyCapacity, 10) || 25;
+      const capacity = Number(doc.dailyCapacity?.total ?? 0);
+      const load = Number(doc.dailyCapacity?.booked ?? 0);
       const room = String(doc.room || doc.consultingRoom || 'Consulting Room').trim();
 
-      const load = doctorLoad(doc);
       const status = attendanceStatus(doc);
-      const percentage = Math.min(100, Math.round((load / capacity) * 100));
+      const percentage = capacity > 0
+        ? Math.min(100, Math.round((load / capacity) * 100))
+        : 0;
 
       const doctorKey = doc.publicId || doc.id;
 
@@ -290,10 +301,6 @@ async function loadDoctorsTable() {
               ${Utils.escapeHtml(status)}
             </span>
 
-            ${load >= capacity
-              ? '<span class="badge badge-warning">Fully Booked</span>'
-              : ''
-            }
 
             ${doc.room || doc.consultingRoom
               ? `<small class="management-room" title="${Utils.escapeHtml(room)}">
@@ -440,21 +447,23 @@ async function openDoctorModal(doc = null) {
   const serviceSelect = document.getElementById('doc-service');
   const startTimeInput = document.getElementById('doc-start-time');
   const endTimeInput = document.getElementById('doc-end-time');
-  const capacityInput = document.getElementById('doc-capacity');
   const roomInput = document.getElementById('doc-room');
 
   // Populate services dropdown
   let services = [];
+
   try {
     services = await MedicalService.getAllServices();
   } catch (err) {
     console.warn('[DoctorManagement] Failed to fetch services from MedicalService:', err);
   }
+
   if (!Array.isArray(services) || services.length === 0) {
     try {
       services = await MedicalService.getAvailableServices();
     } catch {}
   }
+
   if (!isDoctorsPageActive) return;
 
   if (!Array.isArray(services) || services.length === 0) {
@@ -464,6 +473,7 @@ async function openDoctorModal(doc = null) {
   serviceSelect.innerHTML = services.map(s => {
     const sId = s.publicId || s.id;
     const isSelected = doc && (doc.serviceId === s.id || doc.serviceId === s.publicId);
+
     return `<option value="${sId}" ${isSelected ? 'selected' : ''}>${Utils.escapeHtml(s.name)}</option>`;
   }).join('');
 
@@ -474,9 +484,10 @@ async function openDoctorModal(doc = null) {
     titleInput.value = doc.title || '';
     startTimeInput.value = doc.startTime || '08:00';
     endTimeInput.value = doc.endTime || '16:00';
-    capacityInput.value = doc.dailyCapacity || 25;
     roomInput.value = doc.room || '';
+
     Dropdown.setupDaySelector('doctor-day-selector-container', doc.workingDays || []);
+
   } else {
     modalTitle.textContent = 'Add New Physician to Roster';
     docIdInput.value = '';
@@ -484,9 +495,15 @@ async function openDoctorModal(doc = null) {
     titleInput.value = 'Medical Officer';
     startTimeInput.value = '08:00';
     endTimeInput.value = '16:00';
-    capacityInput.value = '25';
     roomInput.value = 'Consulting Room';
-    Dropdown.setupDaySelector('doctor-day-selector-container', ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']);
+
+    Dropdown.setupDaySelector('doctor-day-selector-container', [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday'
+    ]);
   }
 
   Modal.open('doctor-form-modal');

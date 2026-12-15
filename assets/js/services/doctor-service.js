@@ -1,6 +1,6 @@
 /**
  * Care-OAU - Doctor Service
- * Manages doctor profiles, weekly schedules, operating hours, and capacity verification.
+ * Manages doctor profiles, weekly schedules, operating hours, and availability.
  * Connects to the backend doctors endpoint when available, and respects admin-published records.
  */
 
@@ -69,6 +69,12 @@ export function fromBackendDoctor(raw) {
     remaining: Number(item.appointmentSlots?.remaining || 0)
   };
 
+  const dailyCapacity = {
+    total: Number(item.dailyCapacity?.total ?? item.dailyCapacity ?? 0),
+    booked: Number(item.dailyCapacity?.booked ?? 0),
+    remaining: Number(item.dailyCapacity?.remaining ?? 0)
+  };
+
   return {
     id: publicId,
     publicId,
@@ -85,7 +91,7 @@ export function fromBackendDoctor(raw) {
     rawStartTime: startTime,
     rawEndTime: endTime,
 
-    dailyCapacity: Number(schedule.dailyPatientLimit ?? item.dailyCapacity ?? 25),
+    dailyCapacity,
     appointmentSlots,
     nextAvailable: item.nextAvailable || null,
 
@@ -96,7 +102,7 @@ export function fromBackendDoctor(raw) {
     consultingRoom: schedule.consultingRoom || item.consultingRoom || '',
     location: schedule.consultingRoom || item.consultingRoom || '',
 
-    currentLoad: Number(item.currentLoad ?? appointmentSlots.booked ?? 0),
+    currentLoad: dailyCapacity.booked,
     isAdminCreated: true
   };
 }
@@ -259,7 +265,6 @@ export const DoctorService = {
 
     const startTimeFormatted = toSeconds(doctorData.startTime, '08:00:00');
     const endTimeFormatted = toSeconds(doctorData.endTime, '16:00:00');
-    const dailyLimit = parseInt(doctorData.dailyCapacity, 10) || 25;
     const room = String(doctorData.room || doctorData.consultingRoom || 'Consulting Room 1').trim();
     const servicePublicId = doctorData.serviceId || doctorData.service?.publicId;
 
@@ -274,7 +279,6 @@ export const DoctorService = {
       workingDays: shortDays,
       startTime: startTimeFormatted,
       endTime: endTimeFormatted,
-      dailyPatientLimit: dailyLimit,
       consultingRoom: room
     };
 
@@ -289,7 +293,6 @@ export const DoctorService = {
           workingDays: shortDays,
           startTime: startTimeFormatted,
           endTime: endTimeFormatted,
-          dailyPatientLimit: dailyLimit,
           consultingRoom: room
         },
         service: { publicId: servicePublicId }
