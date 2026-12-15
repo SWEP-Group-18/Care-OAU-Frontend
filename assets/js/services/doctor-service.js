@@ -64,13 +64,18 @@ export function fromBackendDoctor(raw) {
     : [];
 
   const appointmentSlots = {
-    total: Number(item.appointmentSlots?.total || 0),
-    booked: Number(item.appointmentSlots?.booked || 0),
-    remaining: Number(item.appointmentSlots?.remaining || 0)
+    total: Number(item.appointmentSlots?.total ?? 0),
+    booked: Number(item.appointmentSlots?.booked ?? 0),
+    remaining: Number(item.appointmentSlots?.remaining ?? 0)
+  };
+
+  const bookableSlots = {
+    total: Number(item.bookableSlots?.total ?? 0),
+    remaining: Number(item.bookableSlots?.remaining ?? 0)
   };
 
   const dailyCapacity = {
-    total: Number(item.dailyCapacity?.total ?? item.dailyCapacity ?? 0),
+    total: Number(item.dailyCapacity?.total ?? 0),
     booked: Number(item.dailyCapacity?.booked ?? 0),
     remaining: Number(item.dailyCapacity?.remaining ?? 0)
   };
@@ -93,6 +98,7 @@ export function fromBackendDoctor(raw) {
 
     dailyCapacity,
     appointmentSlots,
+    bookableSlots,
     nextAvailable: item.nextAvailable || null,
 
     status: item.status || 'off_duty',
@@ -149,6 +155,8 @@ export const DoctorService = {
    * - 'unavailable': Endpoint missing (404) or network failure with no admin records
    */
   
+
+
   async getDoctorAvailability(date) {
     try {
       const response = await Api.get(

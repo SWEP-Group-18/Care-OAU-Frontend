@@ -68,17 +68,28 @@ function doctorState(doctor) {
     on_leave: { label: 'On Leave', tone: 'off-duty' }
   };
 
-  const status = statusMap[String(doctor.status || '').toLowerCase()] || {
+  const doctorStatus = String(doctor.status || '').toLowerCase();
+
+  const status = { ...(statusMap[doctorStatus] || {
     label: doctor.status || 'Unavailable',
     tone: 'off-duty'
-  };
+  }) };
+
+  const remaining = Number(doctor.bookableSlots?.remaining ?? 0);
+
+  const isAvailable = remaining > 0 &&
+    !['off_duty', 'on_leave'].includes(doctorStatus);
+
+  if (!isAvailable && !['off_duty', 'on_leave'].includes(doctorStatus)) {
+    status.label = 'Fully Booked';
+    status.tone = 'off-duty';
+  }
 
   return {
     ...status,
-    remaining: Number(doctor.bookableSlots?.remaining ?? 0),
+    remaining,
     next: doctor.nextAvailable || null,
-    isAvailable: doctor.isAvailable === true &&
-      !['off_duty', 'on_leave'].includes(String(doctor.status || '').toLowerCase())
+    isAvailable
   };
 }
 
@@ -190,20 +201,26 @@ function renderDoctors() {
   const allDoctors = currentAvailabilityState.doctors || [];
 
   // When no doctors exist
-  if (currentAvailabilityState.status === 'unavailable' || currentAvailabilityState.status === 'empty' || allDoctors.length === 0) {
-    summaryEl.textContent = '0 doctors available';
-    listEl.innerHTML = `
-      <div class="availability-empty">
-        <div class="empty-icon" aria-hidden="true">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-        </div>
-        <h2>No doctors available yet</h2>
-        <p>Doctor profiles and availability will appear here once the health centre team adds and publishes them. Please check back later.</p>
-      </div>`;
-    return;
+  if (currentAvailabilityState.status === 'unavailable') {
+      summaryEl.textContent = 'Unable to load doctors';
+
+      listEl.innerHTML = `
+        <div class="availability-empty">
+          <h2>Unable to load doctor availability</h2>
+          <p>${escape(currentAvailabilityState.message || 'Please check your connection and try again.')}</p>
+        </div>`;
+      return;
+  }
+
+  if (currentAvailabilityState.status === 'empty' || allDoctors.length === 0) {
+      summaryEl.textContent = '0 doctors available';
+
+      listEl.innerHTML = `
+        <div class="availability-empty">
+          <h2>No doctors available yet</h2>
+          <p>No doctors are scheduled to work on this date. Please check another date.</p>
+        </div>`;
+      return;
   }
 
   // Filtered by specialty
