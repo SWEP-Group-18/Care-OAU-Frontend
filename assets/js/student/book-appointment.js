@@ -724,9 +724,13 @@ async function initDoctors() {
 				if (!earliestMatchedDoctor || !selectedDateStr || !selectedTimeStr) {
 					Toast.warning('No available appointment was found. Please try again or choose a preferred doctor.');
 				}
-			} catch (err) {
-				console.error('[BookAppointment] Earliest availability search failed:', err);
-				Toast.error('Unable to find the earliest appointment. Please try again.');
+      } catch (err) {
+        if (err.code === 'EARLIEST_SLOT_NOT_FOUND') {
+          Toast.info('No appointments are currently available. Please try again later.');
+        } else {
+          Toast.error('Unable to find the earliest appointment. Please try again.');
+        }
+        console.error('[BookAppointment] Earliest availability search failed:', err);
 			} finally {
 				container.querySelectorAll('button').forEach((button) => {
 					button.disabled = false;
@@ -1269,18 +1273,23 @@ function goToStep(step) {
 
 		autoSelectSlotForStep3({ prepareOnly: true })
 			.catch((error) => {
-				console.error('Failed to find earliest available doctor:', error);
-				Toast.error('Unable to find the earliest available appointment. Please try again.');
-			})
-			.finally(() => {
-				doctorButtons.forEach((button) => {
-					button.disabled = false;
-				});
+          if (error.code === 'EARLIEST_SLOT_NOT_FOUND') {
+              Toast.info('No appointments are currently available. Please try again later.');
+          } else {
+              Toast.error('Unable to find the earliest appointment. Please try again.');
+          }
 
-				if (btnNext) btnNext.disabled = !hasServiceDoctors;
+          console.error('[BookAppointment] Earliest availability search failed:', error);
+      })
+      .finally(() => {
+          doctorButtons.forEach((button) => {
+              button.disabled = false;
+          });
 
-				updateSummary();
-			});
+          if (btnNext) btnNext.disabled = !hasServiceDoctors;
+
+          updateSummary();
+      });
 	}
 
 	window.scrollTo({ top: 0, behavior: 'smooth' });
