@@ -226,14 +226,18 @@ async function loadDoctorsTable() {
     tbody.innerHTML = doctors.map(doc => {
       const docName = String(doc.name || 'Doctor').trim();
       const cleanDocName = docName.replace(/^Dr\.?\s*/i, '');
+
       const initials = cleanDocName
         .split(/\s+/)
-          .filter(Boolean)
-          .map(name => name[0])
-          .join('')
-          .slice(0, 2)
-          .toUpperCase() || 'DR';
-      const specialization = String(doc.specialization || doc.serviceName || doc.title || 'General Medical Consultation').trim();
+        .filter(Boolean)
+        .map(name => name[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase() || 'DR';
+
+      const specialization = String(
+        doc.specialization || doc.serviceName || doc.title || 'General Medical Consultation'
+      ).trim();
 
       const workingDays = Array.isArray(doc.workingDays)
         ? doc.workingDays
@@ -259,7 +263,12 @@ async function loadDoctorsTable() {
       const load = Number(doc.dailyCapacity?.booked ?? 0);
       const room = String(doc.room || doc.consultingRoom || 'Consulting Room').trim();
 
+      // Attendance status is displayed only.
       const status = attendanceStatus(doc);
+      const isOnLeave =
+        String(doc.status || '').toLowerCase() === 'on_leave' ||
+        String(status).toLowerCase().replace(/\s+/g, '_') === 'on_leave';
+
       const percentage = capacity > 0
         ? Math.min(100, Math.round((load / capacity) * 100))
         : 0;
@@ -300,7 +309,6 @@ async function loadDoctorsTable() {
             <span class="badge badge-${statusTone(status)}">
               ${Utils.escapeHtml(status)}
             </span>
-
 
             ${doc.room || doc.consultingRoom
               ? `<small class="management-room" title="${Utils.escapeHtml(room)}">
@@ -351,20 +359,9 @@ async function loadDoctorsTable() {
 
           <!-- ACTIONS -->
           <div class="management-actions">
-
-            <select
-              class="form-control doctor-status-select"
-              id="status-${doctorKey}"
-              data-doctor-id="${doctorKey}"
-              aria-label="Attendance status for ${Utils.escapeHtml(docName)}"
-            >
-              ${DOCTOR_STATUSES.map(value =>
-                '<option ' + (value === status ? 'selected' : '') + '>' + value + '</option>'
-              ).join('')}
-            </select>
-
             <div class="management-action-buttons">
 
+              <!-- EDIT -->
               <button
                 type="button"
                 class="management-icon-btn management-edit-btn"
@@ -380,6 +377,34 @@ async function loadDoctorsTable() {
                 </svg>
               </button>
 
+              <!-- LEAVE / RESUME -->
+              <button
+                type="button"
+                class="management-icon-btn ${isOnLeave ? 'management-resume-btn' : 'management-leave-btn'}"
+                data-doctor-id="${Utils.escapeHtml(String(doctorKey))}"
+                data-doctor-name="${Utils.escapeHtml(docName)}"
+                data-next-status="${isOnLeave ? 'available' : 'on_leave'}"
+                title="${isOnLeave ? 'Resume doctor' : 'Put doctor on leave'}"
+                aria-label="${isOnLeave ? 'Resume' : 'Leave'} ${Utils.escapeHtml(docName)}"
+              >
+                ${isOnLeave
+                  ? `<svg width="17" height="17" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 8v4l3 2"/>
+                      <circle cx="12" cy="12" r="9"/>
+                    </svg>`
+                  : `<svg width="17" height="17" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" stroke-width="1.8"
+                      stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="3" y="4" width="18" height="17" rx="2"/>
+                      <path d="M16 2v4M8 2v4M3 10h18"/>
+                      <path d="m9 15 2 2 4-4"/>
+                    </svg>`
+                }
+              </button>
+
+              <!-- DELETE -->
               <button
                 type="button"
                 class="management-icon-btn management-delete-btn"
@@ -398,36 +423,74 @@ async function loadDoctorsTable() {
               </button>
 
             </div>
-
           </div>
 
         </article>
       `;
     }).join('');
 
-  tbody.querySelectorAll('.doctor-status-select').forEach(select => {
-    select.addEventListener('change', async () => {
-      const id = select.dataset.doctorId;
-      const status = select.value;
+    // LEAVE / RESUME ACTION
+    tbody.querySelectorAll('[data-next-status]').forEach(button => {
+      button.addEventListener('click', () => {
+        const id = button.dataset.doctorId;
+        const doctorName = button.dataset.doctorName;
+        const nextStatus = button.dataset.nextStatus;
+        const isResuming = nextStatus === 'available';
 
-      select.disabled = true;
+        const name = Utils.escapeHtml(doctorName);
 
-      try {
-        await DoctorService.updateDoctorStatus(id, status);
+        Modal.confirm({
+          title: isResuming ? 'Resume Doctor' : 'Put Doctor on Leave',
 
-        if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+          message: `
+            <div style="text-align: left;">
+              <p style="margin-bottom: var(--space-2); color: var(--color-text);">
+                ${isResuming
+                  ? `Are you sure you want to resume <strong>${name}</strong>?`
+                  : `Are you sure you want to put <strong>${name}</strong> on leave?`
+                }
+              </p>
 
-        Toast.success('Doctor attendance updated.');
-        await loadDoctorsTable();
+              <p class="text-xs text-secondary">
+                ${isResuming
+                  ? 'Their availability will be recalculated using their working days and hours. They may remain off duty if outside their scheduled hours.'
+                  : 'The doctor will not receive new appointments until resumed. Existing appointments will not be automatically cancelled or reassigned.'
+                }
+              </p>
+            </div>
+          `,
 
-      } catch (error) {
-        if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+          confirmText: isResuming ? 'Resume Doctor' : 'Confirm Leave',
+          cancelText: 'Cancel',
 
-        Toast.error(error.message || 'Failed to update doctor attendance.');
-        await loadDoctorsTable();
-      }
+          onConfirm: async () => {
+            if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+            button.disabled = true;
+
+            try {
+              await DoctorService.updateDoctorStatus(id, nextStatus);
+
+              if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+              Toast.success(
+                isResuming
+                  ? 'Doctor availability resumed.'
+                  : 'Doctor placed on leave.'
+              );
+
+              await loadDoctorsTable();
+
+            } catch (error) {
+              if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+              Toast.error(error.message || 'Failed to update doctor attendance.');
+              await loadDoctorsTable();
+            }
+          }
+        });
+      });
     });
-  });
 
   } catch (err) {
     if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
