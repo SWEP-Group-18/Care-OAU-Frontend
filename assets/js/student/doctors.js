@@ -75,7 +75,7 @@ function doctorState(doctor) {
 
   return {
     ...status,
-    remaining: Number(doctor.appointmentSlots?.remaining ?? 0),
+    remaining: Number(doctor.bookableSlots?.remaining ?? 0),
     next: doctor.nextAvailable || null,
     isAvailable: doctor.isAvailable === true &&
       !['off_duty', 'on_leave'].includes(String(doctor.status || '').toLowerCase())
