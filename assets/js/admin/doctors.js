@@ -18,6 +18,7 @@ import { Dropdown } from '../components/dropdown.js';
 import { FormValidator } from '../components/form-validation.js';
 import { Storage } from '../core/storage.js';
 import { APP_CONFIG } from '../core/config.js';
+import { socket } from '../core/socket.js';
 
 let activeDayFilter = 'All';
 let searchQuery = '';
@@ -26,6 +27,12 @@ let isDoctorsPageActive = false;
 let doctorsPageSession = 0;
 let doctorsControlsController = null;
 
+function handleDoctorChange(data) {
+  if (!isDoctorsPageActive) return;
+  if (!data?.doctor?.publicId) return;
+
+  loadDoctorsTable();
+}
 
 export async function initializeDoctors() {
   if (isDoctorsPageActive) return;
@@ -40,12 +47,26 @@ export async function initializeDoctors() {
 
   updateActiveDayFilterTab();
 
+  // Listen for real-time doctor changes.
+  socket.off('doctor:created', handleDoctorChange);
+  socket.off('doctor:updated', handleDoctorChange);
+  socket.off('doctor:deleted', handleDoctorChange);
+
+  socket.on('doctor:created', handleDoctorChange);
+  socket.on('doctor:updated', handleDoctorChange);
+  socket.on('doctor:deleted', handleDoctorChange);
+
   loadDoctorsTable();
 }
 
 export function destroyDoctors() {
   isDoctorsPageActive = false;
   doctorsPageSession++;
+
+  // Remove doctor socket listeners when leaving the page.
+  socket.off('doctor:created', handleDoctorChange);
+  socket.off('doctor:updated', handleDoctorChange);
+  socket.off('doctor:deleted', handleDoctorChange);
 
   doctorsControlsController?.abort();
   doctorsControlsController = null;
