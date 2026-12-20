@@ -921,3 +921,27 @@ body{
         margin-left: auto;
     }
 }
+
+#qm-clinic-room {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+    min-height: 20px;
+    line-height: 20px;
+}
+
+#qm-clinic-room svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+}
+
+#qm-clinic-room-text {
+    display: inline-block;
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    line-height: 20px;
+    color: inherit;
+    min-width: 0;
+}

@@ -638,7 +638,7 @@ function updateConsoleStatus(element, status) {
 function updateCallerUI() {
     const elNum = document.getElementById('qm-ticket-number');
     const elName = document.getElementById('qm-patient-name');
-    const elRoom = document.getElementById('qm-clinic-room');
+    const elRoom = document.getElementById('qm-clinic-room-text');
 
     const btnCallNext = document.getElementById('qm-btn-call-next');
     const btnStart = document.getElementById('qm-btn-start-consult');
