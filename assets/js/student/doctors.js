@@ -9,9 +9,13 @@ import { StudentSidebar } from '../components/student-sidebar.js';
 import { Header } from '../components/header.js';
 import { DoctorService } from '../services/doctor-service.js';
 import { INITIAL_SERVICES, INITIAL_APPOINTMENTS } from '../data/mock-data.js';
+import { socket } from '../core/socket.js';
 
 const keys = APP_CONFIG.STORAGE_KEYS;
 const seededAppointmentIds = new Set(INITIAL_APPOINTMENTS.map(appointment => appointment.id));
+
+let isDoctorsPageActive = false;
+let availabilityRequestId = 0;
 
 let selectedDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Africa/Lagos'
@@ -248,11 +252,19 @@ function renderDoctors() {
   listEl.innerHTML = filtered.map(renderCard).join('');
 }
 
-async function fetchAndDisplayDoctors() {
-  currentAvailabilityState = { status: 'loading', doctors: [] };
-  renderDoctors();
+async function fetchAndDisplayDoctors({ showLoading = true } = {}) {
+  const requestId = ++availabilityRequestId;
+
+  if (showLoading) {
+    currentAvailabilityState = { status: 'loading', doctors: [] };
+    renderDoctors();
+  }
 
   const availability = await DoctorService.getDoctorAvailability(selectedDate);
+
+  // Ignore outdated requests or responses after leaving the page.
+  if (!isDoctorsPageActive || requestId !== availabilityRequestId) return;
+
   currentAvailabilityState = availability;
   refreshSpecialties(availability.doctors || []);
   renderDoctors();
@@ -264,6 +276,12 @@ function getTodayDate() {
   }).format(new Date());
 }
 
+function handleDoctorChange() {
+  if (!isDoctorsPageActive) return;
+
+  fetchAndDisplayDoctors({ showLoading: false });
+}
+
 export function initializeDoctors() {
   if (!Navigation.requireAuth('student')) return;
 
@@ -271,6 +289,17 @@ export function initializeDoctors() {
   const specialtyInput = document.getElementById('filter-specialty');
 
   if (!dateInput || !specialtyInput) return;
+
+  isDoctorsPageActive = true;
+
+  // Listen for doctor availability and capacity changes.
+  socket.off('doctor:created', handleDoctorChange);
+  socket.off('doctor:updated', handleDoctorChange);
+  socket.off('doctor:deleted', handleDoctorChange);
+
+  socket.on('doctor:created', handleDoctorChange);
+  socket.on('doctor:updated', handleDoctorChange);
+  socket.on('doctor:deleted', handleDoctorChange);
 
   const today = getTodayDate();
 
@@ -340,5 +369,10 @@ export function initializeDoctors() {
 }
 
 export function destroyDoctors() {
+  isDoctorsPageActive = false;
+  availabilityRequestId++;
 
+  socket.off('doctor:created', handleDoctorChange);
+  socket.off('doctor:updated', handleDoctorChange);
+  socket.off('doctor:deleted', handleDoctorChange);
 }
