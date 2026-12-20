@@ -414,16 +414,91 @@ body{
    ACTIVE CONSOLE ANIMATIONS
 ========================================= */
 
-/* New ticket appears */
-@keyframes ticketPopIn {
+/* =========================================
+   ACTIVE CONSOLE ANIMATIONS
+========================================= */
+
+/* Animate ticket text only — never the badge */
+#qm-ticket-number {
+    overflow: hidden;
+}
+
+#qm-ticket-number.ticket-number-update {
+    animation: ticketNumberReveal 280ms ease-out both;
+}
+
+@keyframes ticketNumberReveal {
     from {
         opacity: 0;
-        transform: scale(0.92);
+        transform: translateY(7px);
+        filter: blur(2px);
     }
 
     to {
         opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+/* Patient details appear */
+@keyframes consoleFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Patient details leave */
+@keyframes consoleFadeOut {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+}
+
+/* Subtle active status pulse */
+@keyframes consoleStatusPulse {
+    0%, 100% {
+        opacity: 1;
         transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.65;
+        transform: scale(1.15);
+    }
+}
+
+.console-details-enter {
+    animation: consoleFadeUp 250ms ease-out both;
+}
+
+.console-details-exit {
+    animation: consoleFadeOut 180ms ease-in both;
+}
+
+.console-status-pulse {
+    animation: consoleStatusPulse 1.8s ease-in-out infinite;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    #qm-ticket-number.ticket-number-update,
+    .console-details-enter,
+    .console-details-exit,
+    .console-status-pulse {
+        animation: none !important;
     }
 }
 
