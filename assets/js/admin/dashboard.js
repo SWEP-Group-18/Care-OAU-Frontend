@@ -15,91 +15,121 @@ import { Modal } from '../components/modal.js';
 import { Utils } from '../core/utils.js';
 import { INITIAL_APPOINTMENTS, INITIAL_QUEUE, INITIAL_SERVICES } from '../data/mock-data.js';
 import { SyncManager } from '../core/sync-manager.js';
+import { socket } from '../core/socket.js';
 
 let currentCallerItem = null;
+let dashboardRefreshPromise = null;
+let dashboardRefreshRequested = false;
+let dashboardQueueActionRunning = false;
 let adminDashboardPoller = null;
 let dashboardController = null;
 let isDashboardActive = false;
 
 export function initializeAdminDashboard() {
-  if (!Navigation.requireAuth('admin')) return;
+    if (!Navigation.requireAuth('admin')) return;
+    if (isDashboardActive) return;
 
-  if (isDashboardActive) return;
+    isDashboardActive = true;
+    dashboardController = new AbortController();
 
-  isDashboardActive = true;
-  dashboardController = new AbortController();
+    DoctorService.purgeLegacyDemoDoctors();
 
-  DoctorService.purgeLegacyDemoDoctors();
+    let user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
 
-  let user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
+    if (!user || user.role !== 'admin') {
+        if (APP_CONFIG.USE_MOCK_DATA) {
+            user = {
+                id: 'staff_adm_001',
+                name: 'Dr. T. A. Babalola',
+                staffId: 'STAFF/MED/002',
+                role: 'admin',
+                department: 'Health Centre Administration'
+            };
 
-  if (!user || user.role !== 'admin') {
-    if (APP_CONFIG.USE_MOCK_DATA) {
-      user = {
-        id: 'staff_adm_001',
-        name: 'Dr. T. A. Babalola',
-        staffId: 'STAFF/MED/002',
-        role: 'admin',
-        department: 'Health Centre Administration'
-      };
-
-      Storage.set(APP_CONFIG.STORAGE_KEYS.AUTH_USER, user);
-    } else {
-      window.location.href = 'login.html';
-      return;
+            Storage.set(APP_CONFIG.STORAGE_KEYS.AUTH_USER, user);
+        } else {
+            window.location.href = 'login.html';
+            return;
+        }
     }
-  }
 
-  // Ensure storage seeded only in mock/test mode
-  if (APP_CONFIG.USE_MOCK_DATA) {
-    if (!Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS)) Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, INITIAL_APPOINTMENTS);
-    if (!Storage.get(APP_CONFIG.STORAGE_KEYS.QUEUE)) Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, INITIAL_QUEUE);
-    if (!Storage.get(APP_CONFIG.STORAGE_KEYS.SERVICES)) Storage.set(APP_CONFIG.STORAGE_KEYS.SERVICES, INITIAL_SERVICES);
-  }
+    if (APP_CONFIG.USE_MOCK_DATA) {
+        if (!Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS)) {
+            Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, INITIAL_APPOINTMENTS);
+        }
 
-  const greeting = document.getElementById('admin-welcome-name');
+        if (!Storage.get(APP_CONFIG.STORAGE_KEYS.QUEUE)) {
+            Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, INITIAL_QUEUE);
+        }
 
-  if (greeting) greeting.textContent = 'Welcome, ' + user.name + '.';
+        if (!Storage.get(APP_CONFIG.STORAGE_KEYS.SERVICES)) {
+            Storage.set(APP_CONFIG.STORAGE_KEYS.SERVICES, INITIAL_SERVICES);
+        }
+    }
 
-  setupCallerControls();
-  setupDashboardActions();
+    const greeting = document.getElementById('admin-welcome-name');
 
-  refreshDashboardData();
+    if (greeting) {
+        greeting.textContent = `Welcome, ${user.name}.`;
+    }
 
-  adminDashboardPoller = SyncManager.createPoller({
-    name: 'admin-dashboard-sync',
-    interval: 10000,
-    fetchFn: () => refreshDashboardData(),
-    immediate: false
-  });
+    setupCallerControls();
+    setupDashboardActions();
 
-  adminDashboardPoller.start();
+    // Listen for backend queue changes.
+    socket.off('queue:created', handleDashboardQueueChange);
+    socket.off('queue:updated', handleDashboardQueueChange);
+
+    socket.on('queue:created', handleDashboardQueueChange);
+    socket.on('queue:updated', handleDashboardQueueChange);
+
+    refreshDashboardData();
+
+    adminDashboardPoller = SyncManager.createPoller({
+        name: 'admin-dashboard-sync',
+        interval: 10000,
+        fetchFn: refreshDashboardData,
+        immediate: false
+    });
+
+    adminDashboardPoller.start();
 }
 
 export function destroyAdminDashboard() {
-  if (!isDashboardActive) return;
+    if (!isDashboardActive) return;
 
-  isDashboardActive = false;
+    isDashboardActive = false;
 
-  dashboardController?.abort();
-  dashboardController = null
+    dashboardController?.abort();
+    dashboardController = null;
 
-  if (adminDashboardPoller) {
-    adminDashboardPoller.stop();
-    adminDashboardPoller = null;
-  }
+    socket.off('queue:created', handleDashboardQueueChange);
+    socket.off('queue:updated', handleDashboardQueueChange);
 
-  if (window.quickApproveRequest === quickApproveRequest) {
-    delete window.quickApproveRequest;
-  }
+    if (adminDashboardPoller) {
+        adminDashboardPoller.stop();
+        adminDashboardPoller = null;
+    }
 
-  if (window.quickRejectRequest === quickRejectRequest) {
-    delete window.quickRejectRequest;
-  }
+    if (window.quickApproveRequest === quickApproveRequest) {
+        delete window.quickApproveRequest;
+    }
 
-  currentCallerItem = null;
+    if (window.quickRejectRequest === quickRejectRequest) {
+        delete window.quickRejectRequest;
+    }
+
+    currentCallerItem = null;
+    dashboardQueueActionRunning = false;
+    dashboardRefreshRequested = false;
 }
 
+function handleDashboardQueueChange(data) {
+    if (!isDashboardActive) return;
+    if (!data?.queue) return;
+
+    refreshDashboardData();
+}
 
 function updateStatCardState(cardId, value, needsAttention = false) {
     const card = document.getElementById(cardId);
@@ -115,133 +145,329 @@ function updateStatCardState(cardId, value, needsAttention = false) {
 
 
 async function refreshDashboardData() {
-  if (!isDashboardActive) return;
+    if (!isDashboardActive) return;
 
-  const [appointments, queue, doctors] = await Promise.all([
-    AppointmentService.getAllAppointments(),
-    QueueService.getQueue(),
-    DoctorService.getAllDoctors()
-  ]);
+    dashboardRefreshRequested = true;
 
-  if (!isDashboardActive) return;
+    if (dashboardRefreshPromise) {
+        return dashboardRefreshPromise;
+    }
 
-  // 1. Calculate Metrics
-  const pendingRequests = appointments.filter(a => a.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING).length;
-  const approvedToday = appointments.filter(a => a.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED && a.appointmentDate === Utils.getTodayDateString()).length;
-  const waitingPatients = queue.filter(q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING).length;
-  const completedVisits = queue.filter(q => q.status === APP_CONFIG.QUEUE_STATUS.COMPLETED).length;
+    dashboardRefreshPromise = (async () => {
+        while (dashboardRefreshRequested && isDashboardActive) {
+            dashboardRefreshRequested = false;
 
-  const elPending = document.getElementById('stat-pending-requests');
-  const elApproved = document.getElementById('stat-approved-today');
-  const elWaiting = document.getElementById('stat-waiting-queue');
-  const elCompleted = document.getElementById('stat-completed-visits');
+            try {
+                const [appointments, queue, doctors] = await Promise.all([
+                    AppointmentService.getAllAppointments(),
+                    QueueService.getQueue(),
+                    DoctorService.getAllDoctors()
+                ]);
 
-  if (elPending) elPending.textContent = pendingRequests;
-  if (elApproved) elApproved.textContent = approvedToday;
-  if (elWaiting) elWaiting.textContent = waitingPatients;
-  if (elCompleted) elCompleted.textContent = completedVisits;
+                if (!isDashboardActive) return;
 
-  updateStatCardState('stat-card-pending', pendingRequests, true);
-  updateStatCardState('stat-card-approved', approvedToday);
-  updateStatCardState('stat-card-waiting', waitingPatients);
-  updateStatCardState('stat-card-completed', completedVisits);
+                // 1. Calculate Metrics
+                const pendingRequests = appointments.filter(
+                    a => a.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING
+                ).length;
 
+                const approvedToday = appointments.filter(
+                    a =>
+                        a.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED &&
+                        a.appointmentDate === Utils.getTodayDateString()
+                ).length;
 
-  // 2. Caller State
-  updateCallerDisplay(queue);
+                const waitingPatients = queue.filter(
+                    q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING
+                ).length;
 
-  // 3. Render Pending Requests Table
-  renderPendingTable(appointments);
+                const completedVisits = queue.filter(
+                    q => q.status === APP_CONFIG.QUEUE_STATUS.COMPLETED
+                ).length;
 
-  // 4. Render Doctor Workloads
-  renderDoctorWorkloads(doctors);
+                const elPending = document.getElementById('stat-pending-requests');
+                const elApproved = document.getElementById('stat-approved-today');
+                const elWaiting = document.getElementById('stat-waiting-queue');
+                const elCompleted = document.getElementById('stat-completed-visits');
+
+                if (elPending) elPending.textContent = pendingRequests;
+                if (elApproved) elApproved.textContent = approvedToday;
+                if (elWaiting) elWaiting.textContent = waitingPatients;
+                if (elCompleted) elCompleted.textContent = completedVisits;
+
+                updateStatCardState('stat-card-pending', pendingRequests, true);
+                updateStatCardState('stat-card-approved', approvedToday);
+                updateStatCardState('stat-card-waiting', waitingPatients);
+                updateStatCardState('stat-card-completed', completedVisits);
+
+                // 2. Update Caller Console
+                updateCallerDisplay(queue);
+
+                // 3. Render Pending Requests Table
+                renderPendingTable(appointments);
+
+                // 4. Render Doctor Workloads
+                renderDoctorWorkloads(doctors);
+
+            } catch (err) {
+                if (!isDashboardActive) return;
+
+                console.error('[AdminDashboard] Failed to refresh dashboard:', err);
+                Toast.error('Unable to refresh dashboard data.');
+            }
+        }
+    })();
+
+    try {
+        await dashboardRefreshPromise;
+    } finally {
+        dashboardRefreshPromise = null;
+    }
 }
 
 function updateCallerDisplay(queue) {
-  // Find patient in consultation or called
-  currentCallerItem = queue.find(q => q.status === APP_CONFIG.QUEUE_STATUS.IN_CONSULTATION) ||
-                      queue.find(q => q.status === APP_CONFIG.QUEUE_STATUS.CALLED) ||
-                      null;
+    const normalizedStatus = status =>
+        String(status || '').toLowerCase().replace(/[\s-]+/g, '_');
 
-  const elNum = document.getElementById('caller-ticket-number');
-  const elName = document.getElementById('caller-patient-name');
-  const elInfo = document.getElementById('caller-service-info');
-  const btnStart = document.getElementById('btn-start-consult');
-  const btnComplete = document.getElementById('btn-complete-visit');
+    const isCalledStatus = status =>
+        normalizedStatus(status) === 'called';
 
-  if (!currentCallerItem) {
-    if (elNum) elNum.textContent = '---';
-    if (elName) elName.textContent = 'No active consultation';
-    if (elInfo) elInfo.textContent = 'Ready to call next patient from waiting area';
-    if (btnStart) btnStart.disabled = true;
-    if (btnComplete) btnComplete.disabled = true;
-  } else {
-    if (elNum) elNum.textContent = currentCallerItem.queueNumber;
-    if (elName) elName.textContent = `${currentCallerItem.patientName} (${currentCallerItem.matricNo})`;
-    if (elInfo) elInfo.textContent = `${currentCallerItem.serviceName}  -  Status: ${currentCallerItem.status}`;
+    const isInProgressStatus = status => {
+        const value = normalizedStatus(status);
+
+        return value === 'in_consultation' || value === 'in_progress';
+    };
+
+    // Find the patient currently in consultation first,
+    // otherwise find the patient who has been called.
+    currentCallerItem =
+        queue.find(q => isInProgressStatus(q.status)) ||
+        queue.find(q => isCalledStatus(q.status)) ||
+        null;
+
+    const elNum = document.getElementById('caller-ticket-number');
+    const elName = document.getElementById('caller-patient-name');
+    const elInfo = document.getElementById('caller-service-info-text');
+
+    const btnCallNext = document.getElementById('btn-call-next');
+    const btnStart = document.getElementById('btn-start-consult');
+    const btnComplete = document.getElementById('btn-complete-visit');
+    const btnNoShow = document.getElementById('btn-mark-noshow');
+
+    if (!currentCallerItem) {
+        updateDashboardConsoleText(
+            elNum,
+            '---',
+            'ticket-number-update'
+        );
+
+        if (elNum) {
+            elNum.classList.add('ticket-empty');
+        }
+
+        updateDashboardConsoleText(
+            elName,
+            'No patient currently called',
+            'console-details-enter'
+        );
+
+        updateDashboardConsoleText(
+            elInfo,
+            'Consulting Room · Service',
+            'console-details-enter'
+        );
+
+        if (btnCallNext) {
+            btnCallNext.disabled = dashboardQueueActionRunning;
+        }
+
+        if (btnStart) btnStart.disabled = true;
+        if (btnComplete) btnComplete.disabled = true;
+        if (btnNoShow) btnNoShow.disabled = true;
+
+        return;
+    }
+
+    const patient = currentCallerItem;
+
+    const isCalled = isCalledStatus(patient.status);
+    const isInProgress = isInProgressStatus(patient.status);
+
+    const studentName =
+        patient.studentName || patient.patientName || 'Student';
+
+    const matricNo =
+        patient.matricNo || 'Not available';
+
+    const queueNumber =
+        patient.queueNumber || '---';
+
+    const room =
+        patient.room || patient.consultingRoom || 'Consulting Room';
+
+    const serviceName =
+        patient.serviceName || 'Service';
+
+    updateDashboardConsoleText(
+        elNum,
+        queueNumber,
+        'ticket-number-update'
+    );
+
+    if (elNum) {
+        elNum.classList.remove('ticket-empty');
+    }
+
+    updateDashboardConsoleText(
+        elName,
+        `${studentName} (${matricNo})`,
+        'console-details-enter'
+    );
+
+    updateDashboardConsoleText(
+        elInfo,
+        `${room} · ${serviceName}`,
+        'console-details-enter'
+    );
+
+    // Button states follow the actual queue status.
+    if (btnCallNext) {
+        btnCallNext.disabled = true;
+    }
 
     if (btnStart) {
-      btnStart.disabled = (currentCallerItem.status === APP_CONFIG.QUEUE_STATUS.IN_CONSULTATION);
+        btnStart.disabled = dashboardQueueActionRunning || !isCalled;
     }
 
     if (btnComplete) {
-      btnComplete.disabled = false;
+        btnComplete.disabled = dashboardQueueActionRunning || !isInProgress;
     }
-  }
+
+    if (btnNoShow) {
+        btnNoShow.disabled = dashboardQueueActionRunning || !isCalled;
+    }
+}
+
+function updateDashboardConsoleText(element, value, animationClass) {
+    if (!element) return;
+
+    const nextValue = String(value ?? '');
+
+    if (element.textContent === nextValue) return;
+
+    element.textContent = nextValue;
+
+    if (!animationClass) return;
+
+    element.classList.remove(
+        'ticket-number-update',
+        'console-ticket-enter',
+        'console-details-enter'
+    );
+
+    // Force reflow so the animation can restart.
+    void element.offsetWidth;
+
+    element.classList.add(animationClass);
 }
 
 function setupCallerControls() {
-  const signal = dashboardController.signal;
+    const signal = dashboardController.signal;
 
-  const btnCallNext = document.getElementById('btn-call-next');
-  const btnStart = document.getElementById('btn-start-consult');
-  const btnComplete = document.getElementById('btn-complete-visit');
+    const btnCallNext = document.getElementById('btn-call-next');
+    const btnStart = document.getElementById('btn-start-consult');
+    const btnComplete = document.getElementById('btn-complete-visit');
+    const btnNoShow = document.getElementById('btn-mark-noshow');
 
-  if (btnCallNext) {
-    btnCallNext.addEventListener('click', async () => {
-      const res = await QueueService.callNextPatient();
+    // Call next patient
+    if (btnCallNext) {
+        btnCallNext.addEventListener('click', async () => {
+            if (currentCallerItem || dashboardQueueActionRunning) return;
 
-      if (!isDashboardActive) return;
+            await runDashboardQueueAction(
+                () => QueueService.callNextPatient(),
+                result => {
+                    const patient = result.patient;
 
-      if (res.success) {
-        Toast.success(`Called patient ticket ${res.patient.queueNumber}: ${res.patient.patientName}!`);
-        refreshDashboardData();
-      } else {
-        Toast.info(res.message);
-      }
-    }, { signal });
-  }
+                    return `Now Calling Ticket ${patient?.queueNumber || '---'}: ${patient?.studentName || patient?.patientName || 'Student'}`;
+                }
+            );
+        }, { signal });
+    }
 
-  if (btnStart) {
-    btnStart.addEventListener('click', async () => {
-      if (!currentCallerItem) return;
+    // Start consultation
+    if (btnStart) {
+        btnStart.addEventListener('click', async () => {
+            if (!currentCallerItem || dashboardQueueActionRunning) return;
 
-      const patientName = currentCallerItem.patientName;
+            const patient = currentCallerItem;
+            const patientId = String(patient.publicId || patient.id || '');
 
-      await QueueService.startConsultation(currentCallerItem.id);
+            if (!patientId) {
+                Toast.error('Unable to identify this queue patient.');
+                return;
+            }
 
-      if (!isDashboardActive) return;
+            await runDashboardQueueAction(
+                () => QueueService.startConsultation(patientId),
+                `Consultation started for ${patient.studentName || patient.patientName || 'Student'}.`
+            );
+        }, { signal });
+    }
 
-      Toast.success(`Consultation started with ${patientName}`);
-      refreshDashboardData();
-    }, { signal });
-  }
+    // Complete visit
+    if (btnComplete) {
+        btnComplete.addEventListener('click', async () => {
+            if (!currentCallerItem || dashboardQueueActionRunning) return;
 
-  if (btnComplete) {
-    btnComplete.addEventListener('click', async () => {
-      if (!currentCallerItem) return;
+            const patient = currentCallerItem;
+            const patientId = String(patient.publicId || patient.id || '');
 
-      const patientName = currentCallerItem.patientName;
-      const queueNumber = currentCallerItem.queueNumber;
+            if (!patientId) {
+                Toast.error('Unable to identify this queue patient.');
+                return;
+            }
 
-      await QueueService.completeVisit(currentCallerItem.id);
+            await runDashboardQueueAction(
+                () => QueueService.completeVisit(patientId),
+                `Consultation completed for ${patient.studentName || patient.patientName || 'Student'} (${patient.queueNumber || '---'}).`
+            );
+        }, { signal });
+    }
 
-      if (!isDashboardActive) return;
+    // Mark No Show
+    if (btnNoShow) {
+        btnNoShow.addEventListener('click', () => {
+            if (!currentCallerItem || dashboardQueueActionRunning) return;
 
-      Toast.success(`Visit completed for ${patientName} (${queueNumber})`);
-      refreshDashboardData();
-    }, { signal });
-  }
+            const patient = currentCallerItem;
+
+            if (normalizedDashboardQueueStatus(patient.status) !== 'called') {
+                return;
+            }
+
+            const patientId = String(patient.publicId || patient.id || '');
+
+            if (!patientId) {
+                Toast.error('Unable to identify this queue patient.');
+                return;
+            }
+
+            Modal.confirm({
+                title: 'Mark No Show?',
+                message: `Mark ${patient.studentName || patient.patientName || 'Student'} (${patient.queueNumber || '---'}) as No Show?`,
+                confirmText: 'Mark No Show',
+                confirmClass: 'btn-danger',
+
+                onConfirm: async () => {
+                    return await runDashboardQueueAction(
+                        () => QueueService.markNoShow(patientId),
+                        `${patient.studentName || patient.patientName || 'Student'} marked as No Show.`
+                    );
+                }
+            });
+        }, { signal });
+    }
 }
 
 function setupDashboardActions() {
@@ -251,6 +477,62 @@ function setupDashboardActions() {
   window.addEventListener('storage', handleDashboardStorage, {
     signal: dashboardController.signal
   });
+}
+
+async function runDashboardQueueAction(action, successMessage) {
+    if (!isDashboardActive || dashboardQueueActionRunning) {
+        return false;
+    }
+
+    dashboardQueueActionRunning = true;
+
+    updateCallerDisplay(
+        currentCallerItem ? [currentCallerItem] : []
+    );
+
+    try {
+        const result = await action();
+
+        if (!isDashboardActive) return false;
+
+        if (!result || result.success === false) {
+            Toast.warning(
+                result?.message || 'Unable to complete this queue action.'
+            );
+
+            return false;
+        }
+
+        Toast.success(
+            typeof successMessage === 'function'
+                ? successMessage(result)
+                : successMessage
+        );
+
+        return true;
+
+    } catch (err) {
+        console.error('[AdminDashboard] Queue action failed:', err);
+
+        if (isDashboardActive) {
+            Toast.error(err.message || 'Unable to complete this queue action.');
+        }
+
+        return false;
+
+    } finally {
+        dashboardQueueActionRunning = false;
+
+        if (isDashboardActive) {
+            await refreshDashboardData();
+        }
+    }
+}
+
+function normalizedDashboardQueueStatus(status) {
+    return String(status || '')
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_');
 }
 
 function handleDashboardStorage(event) {

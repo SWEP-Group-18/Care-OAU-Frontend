@@ -209,3 +209,406 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* =========================================
+   STAFF DASHBOARD — QUEUE CALLER CONSOLE
+   Match Queue Management console
+========================================= */
+
+/* Active patient ticket badge */
+#caller-ticket-number.ticket-badge-lg {
+    width: max-content !important;
+    min-width: 190px !important;
+    max-width: none !important;
+
+    height: 66px !important;
+    min-height: 66px !important;
+
+    padding: 12px 24px !important;
+    box-sizing: border-box !important;
+    flex: 0 0 auto !important;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    text-align: center;
+    white-space: nowrap;
+}
+
+/* Keep active patient console text rows consistent */
+#caller-patient-name {
+    display: block;
+    min-height: 22px;
+    line-height: 22px;
+}
+
+/* Consulting room and service information */
+#caller-service-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+    min-height: 20px;
+    line-height: 20px;
+}
+
+#caller-service-info svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+}
+
+#caller-service-info-text {
+    display: inline-block;
+    min-width: 0;
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    line-height: 20px;
+    color: inherit;
+}
+
+/* =========================================
+   CALLER CONSOLE BUTTON STATES
+========================================= */
+
+/* Start Consultation — colours only */
+#btn-start-consult:not(:disabled) {
+    background-color: #0B7285 !important;
+    color: #FFFFFF !important;
+    border-color: #0B7285 !important;
+}
+
+#btn-start-consult:not(:disabled):hover {
+    background-color: #095E6D !important;
+}
+
+#btn-start-consult:not(:disabled):active {
+    background-color: #084F5B !important;
+}
+
+#btn-start-consult:disabled {
+    background-color: #0B7285 !important;
+    color: #FFFFFF !important;
+    border-color: #0B7285 !important;
+}
+
+#btn-start-consult svg,
+#btn-start-consult i {
+    color: inherit;
+}
+
+/* Preserve the shared button disabled appearance */
+#btn-call-next:disabled,
+#btn-complete-visit:disabled,
+#btn-mark-noshow:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* =========================================
+   ACTIVE CONSOLE ANIMATIONS
+========================================= */
+
+/* Animate ticket text only — never the badge */
+#caller-ticket-number {
+    overflow: hidden;
+}
+
+#caller-ticket-number.ticket-number-update {
+    animation: ticketNumberReveal 280ms ease-out both;
+}
+
+@keyframes ticketNumberReveal {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+        filter: blur(2px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+        filter: blur(0);
+    }
+}
+
+/* Patient details appear */
+@keyframes consoleFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Patient details leave */
+@keyframes consoleFadeOut {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+}
+
+/* Subtle active status pulse */
+@keyframes consoleStatusPulse {
+    0%, 100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        opacity: 0.65;
+        transform: scale(1.15);
+    }
+}
+
+/* Animation classes */
+.console-ticket-enter {
+    animation: ticketPopIn 280ms ease-out both;
+}
+
+.console-details-enter {
+    animation: consoleFadeUp 250ms ease-out both;
+}
+
+.console-details-exit {
+    animation: consoleFadeOut 180ms ease-in both;
+}
+
+.console-status-pulse {
+    animation: consoleStatusPulse 1.8s ease-in-out infinite;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+    #caller-ticket-number.ticket-number-update,
+    .console-ticket-enter,
+    .console-details-enter,
+    .console-details-exit,
+    .console-status-pulse {
+        animation: none !important;
+    }
+}
+
+.queue-caller-card,
+.queue-caller-card .caller-display {
+    border: none !important;
+    box-shadow: none !important;
+}
+
+.queue-caller-card::before,
+.queue-caller-card::after,
+.queue-caller-card .caller-display::before,
+.queue-caller-card .caller-display::after {
+    display: none !important;
+}
+
+/* Remove space previously occupied by queue console footer */
+.queue-caller-card .caller-display {
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+}
+
+/* =========================================
+   QUEUE CALLER CONSOLE LAYOUT
+========================================= */
+
+.queue-caller-card {
+    width: 100%;
+}
+
+.caller-display {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 16px 20px;
+    width: 100%;
+}
+
+.current-ticket {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+}
+
+.ticket-patient-details {
+    min-width: 0;
+}
+
+/* Main action buttons */
+.caller-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-width: 0;
+}
+
+.caller-actions .btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 48px;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+/* Active patient: buttons move to a second row */
+.queue-caller-card .caller-display.has-active-patient {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+}
+
+.queue-caller-card .has-active-patient .current-ticket {
+    width: 100%;
+}
+
+.queue-caller-card .has-active-patient .caller-actions {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-top: 2px;
+}
+
+/* Responsive layout */
+@media (max-width: 900px) {
+    .caller-display {
+        display: flex !important;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .caller-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+}
+
+
+/* =========================================
+   QUEUE CALLER CONSOLE LAYOUT
+========================================= */
+
+.queue-caller-card {
+    width: 100%;
+}
+
+/* Keep the same horizontal layout in both states */
+.caller-display {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 24px;
+    width: 100%;
+}
+
+/* Ticket and patient information */
+.current-ticket {
+    display: grid !important;
+    grid-template-columns: 190px minmax(0, 1fr);
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+}
+
+.ticket-patient-details {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+/* Patient name and matric number stay on one line */
+#caller-patient-name {
+    display: block;
+    white-space: nowrap;
+    overflow: visible;
+    min-height: 22px;
+    line-height: 22px;
+    font-size: 15px;
+}
+
+/* Room and service information */
+#caller-service-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+    min-height: 20px;
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+/* Buttons remain in the same position */
+.caller-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-width: max-content;
+}
+
+.caller-actions .btn {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-height: 48px;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+/* Do not change the layout when a patient is active */
+.caller-display.has-active-patient {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    flex-direction: unset;
+}
+
+.caller-display.has-active-patient .caller-actions {
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    margin-top: 0;
+}
+
+/* Responsive fallback for smaller screens */
+@media (max-width: 1050px) {
+    .caller-display {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 18px;
+    }
+
+    .caller-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 600px) {
+    .current-ticket {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    #caller-patient-name {
+        white-space: normal;
+    }
+
+    #caller-service-info {
+        white-space: normal;
+    }
+}
+
