@@ -1,0 +1,211 @@
+
+/* =========================================
+   STAFF DASHBOARD - OPERATIONAL STAT CARDS
+========================================= */
+
+.staff-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+}
+
+/* Base card */
+
+.staff-stat-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+
+    min-width: 0;
+    min-height: 132px;
+    padding: 20px 22px;
+
+    background: #FFFFFF;
+    border: 1px solid #e3e8f2;
+    border-radius: 20px;
+
+    color: inherit;
+    text-align: left;
+    text-decoration: none;
+
+    transition:
+        border-color 0.2s ease,
+        transform 0.2s ease;
+}
+
+/* Hover and keyboard focus */
+
+.staff-stat-card:hover {
+    border-color: #0a1f5c;
+    transform: translateY(-1px);
+}
+
+.staff-stat-card:focus-visible {
+    outline: 2px solid #0a1f5c;
+    outline-offset: 3px;
+}
+
+/* Top row: label left, icon right */
+
+.staff-stat-card .stat-card-top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+
+    width: 100%;
+    min-width: 0;
+    gap: 10px;
+
+    text-align: left;
+}
+
+.staff-stat-card .stat-lbl {
+    min-width: 0;
+
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0;
+
+    color: #64748B;
+    text-align: left;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+/* Icon tile */
+
+.staff-stat-card .stat-icon-tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+
+    border-radius: 10px;
+}
+
+/* Individual card colours */
+
+.staff-stat-card.stat-pending {
+    --tint: #FEF3C7;
+    --ink: #B45309;
+}
+
+.staff-stat-card.stat-approved {
+    --tint: #E8EEF7;
+    --ink: #0a1f5c;
+}
+
+.staff-stat-card.stat-waiting {
+    --tint: #DDF4F0;
+    --ink: #0F766E;
+}
+
+.staff-stat-card.stat-completed {
+    --tint: #DCFCE7;
+    --ink: #166534;
+}
+
+.staff-stat-card .stat-icon-tile {
+    background: var(--tint);
+    color: var(--ink);
+}
+
+/* Main number */
+
+.staff-stat-card .stat-val {
+    margin: 0;
+
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.8px;
+
+    color: var(--ink);
+    text-align: left;
+}
+
+/* Muted zero values */
+
+.staff-stat-card .stat-val.is-zero {
+    color: #94A3B8;
+}
+
+/* Helper link */
+
+.staff-stat-card .stat-helper {
+    display: block;
+    margin-top: auto;
+
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+
+    color: var(--ink);
+    text-align: left;
+}
+
+/* Pending card needs attention when count is greater than zero */
+
+.staff-stat-card.needs-attention {
+    border-color: #FCD34D;
+}
+
+.staff-stat-card.needs-attention:hover {
+    border-color: #0a1f5c;
+}
+
+/* Pending and Queue icons */
+.staff-stat-card.stat-pending .stat-icon-tile svg,
+.staff-stat-card.stat-waiting .stat-icon-tile svg {
+    stroke-width: 2;
+}
+
+/* Helper links with consistent SVG arrows */
+.staff-stat-card .stat-helper {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+
+    margin-top: auto;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+
+    color: var(--ink);
+    text-align: left;
+}
+
+.staff-stat-card .stat-helper svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+
+    transition: transform 0.15s ease;
+}
+
+.staff-stat-card:hover .stat-helper svg {
+    transform: translateX(3px);
+}
+
+
+/* Responsive grid */
+
+@media (max-width: 999px) {
+    .staff-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 519px) {
+    .staff-stats-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

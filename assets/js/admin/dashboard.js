@@ -82,7 +82,7 @@ export function destroyAdminDashboard() {
   isDashboardActive = false;
 
   dashboardController?.abort();
-  dashboardController = null;
+  dashboardController = null
 
   if (adminDashboardPoller) {
     adminDashboardPoller.stop();
@@ -99,6 +99,20 @@ export function destroyAdminDashboard() {
 
   currentCallerItem = null;
 }
+
+
+function updateStatCardState(cardId, value, needsAttention = false) {
+    const card = document.getElementById(cardId);
+    const number = card?.querySelector('.stat-val');
+
+    if (!card || !number) return;
+
+    const isZero = Number(value) === 0;
+
+    number.classList.toggle('is-zero', isZero);
+    card.classList.toggle('needs-attention', needsAttention && !isZero);
+}
+
 
 async function refreshDashboardData() {
   if (!isDashboardActive) return;
@@ -126,6 +140,12 @@ async function refreshDashboardData() {
   if (elApproved) elApproved.textContent = approvedToday;
   if (elWaiting) elWaiting.textContent = waitingPatients;
   if (elCompleted) elCompleted.textContent = completedVisits;
+
+  updateStatCardState('stat-card-pending', pendingRequests, true);
+  updateStatCardState('stat-card-approved', approvedToday);
+  updateStatCardState('stat-card-waiting', waitingPatients);
+  updateStatCardState('stat-card-completed', completedVisits);
+
 
   // 2. Caller State
   updateCallerDisplay(queue);
