@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -327,39 +328,102 @@
       </div>
 
 
-<!-- PENDING REQUESTS REQUIRING TRIAGE APPROVAL -->
-<section class="card staff-pending-requests">
-    <div class="card-header">
-        <h3 class="h3">
-            Needs your action
-            <span class="pending-count" id="pending-requests-count">0</span>
-        </h3>
 
-        <a href="appointments.html" class="text-xs text-teal text-semibold">
-            All requests &rarr;
+
+
+<!-- PENDING REQUESTS AWAITING TRIAGE -->
+<section class="card staff-pending-requests" id="staff-pending-panel">
+
+    <div class="staff-pending-header">
+        <div>
+            <div class="staff-pending-title-row">
+                <h3 class="h3">Needs your action</h3>
+                <span class="staff-pending-count" id="dashboard-pending-count">0</span>
+            </div>
+
+            <p class="staff-pending-subtitle" id="dashboard-pending-subtitle">
+                Review one request at a time. Approving moves you to the next.
+            </p>
+        </div>
+    </div>
+
+    <!-- REQUEST DATE AND NAVIGATION -->
+    <div class="staff-pending-stepper" id="dashboard-pending-stepper" hidden>
+
+        <h3
+            class="appointment-date-heading"
+            id="dashboard-pending-date-heading"
+        ></h3>
+
+        <div class="staff-pending-navigation">
+            <button
+                type="button"
+                class="staff-pending-nav-btn"
+                id="dashboard-pending-previous"
+                aria-label="Previous request"
+                disabled
+            >
+                &lsaquo;
+            </button>
+
+            <span
+                class="staff-pending-position"
+                id="dashboard-pending-position"
+            >
+                <strong>1</strong> of 0
+            </span>
+
+            <button
+                type="button"
+                class="staff-pending-nav-btn"
+                id="dashboard-pending-next"
+                aria-label="Next request"
+                disabled
+            >
+                &rsaquo;
+            </button>
+        </div>
+
+    </div>
+
+    <!-- CURRENT REQUEST -->
+    <div
+        class="staff-pending-list"
+        id="dashboard-requests-list"
+    >
+        <!-- Current appointment rendered dynamically by dashboard.js -->
+    </div>
+
+    <!-- SCREEN READER ANNOUNCEMENTS -->
+    <div
+        class="staff-pending-live-region"
+        id="dashboard-pending-live"
+        aria-live="polite"
+        aria-atomic="true"
+    ></div>
+
+    <!-- FOOTER -->
+    <div class="staff-pending-footer" id="dashboard-pending-footer">
+
+        <!-- REQUEST NAVIGATION DOTS -->
+        <div
+            class="staff-pending-dots"
+            id="dashboard-pending-dots"
+            aria-label="Request navigation"
+        ></div>
+
+        <a
+            href="appointments.html?status=pending"
+            class="staff-pending-all-link"
+            id="dashboard-pending-all-link"
+        >
+            View all 6 requests →
         </a>
     </div>
 
-    <div class="card-body">
-        <p class="pending-requests-subtitle" id="pending-requests-subtitle">
-            Showing 0 of 0 oldest requests first
-        </p>
-
-        <div class="pending-requests-list" id="dashboard-requests-list">
-            <!-- Rendered dynamically by dashboard.js -->
-        </div>
-
-        <div class="pending-requests-footer" id="pending-requests-footer" hidden>
-            <button
-                type="button"
-                class="btn btn-outline"
-                id="toggle-pending-requests"
-            >
-                View all requests
-            </button>
-        </div>
-    </div>
 </section>
+
+
 
 <!-- PHYSICIAN DUTY WORKLOADS -->
 <div class="card">

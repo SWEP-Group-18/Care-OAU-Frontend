@@ -24,7 +24,10 @@ let dashboardQueueActionRunning = false;
 let adminDashboardPoller = null;
 let dashboardController = null;
 let isDashboardActive = false;
-let showAllPendingRequests = false;
+let dashboardAppointments = [];
+let currentPendingRequestIndex = 0;
+let pendingRequestActionRunning = false;
+let dashboardPendingRequests = [];
 
 export function initializeAdminDashboard() {
     if (!Navigation.requireAuth('admin')) return;
@@ -123,6 +126,9 @@ export function destroyAdminDashboard() {
     currentCallerItem = null;
     dashboardQueueActionRunning = false;
     dashboardRefreshRequested = false;
+    dashboardPendingRequests = [];
+    currentPendingRequestIndex = 0;
+    pendingRequestActionRunning = false;
 }
 
 function handleDashboardQueueChange(data) {
@@ -168,8 +174,10 @@ async function refreshDashboardData() {
                 if (!isDashboardActive) return;
 
                 // 1. Calculate Metrics
-                const pendingRequests = appointments.filter(
-                    a => a.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING
+                const pendingRequests = appointments.filter(a =>
+                    ['pending', 'pending_approval'].includes(
+                        String(a.status || '').toLowerCase()
+                    )
                 ).length;
 
                 const approvedToday = appointments.filter(
@@ -502,47 +510,93 @@ function setupCallerControls() {
     }
 }
 
+
 function setupDashboardActions() {
     const signal = dashboardController.signal;
 
     const pendingList = document.getElementById('dashboard-requests-list');
-    const toggleButton = document.getElementById('toggle-pending-requests');
+    const previousButton = document.getElementById('dashboard-pending-previous');
+    const nextButton = document.getElementById('dashboard-pending-next');
+    const dotsContainer = document.getElementById('dashboard-pending-dots');
 
     window.quickApproveRequest = quickApproveRequest;
     window.quickRejectRequest = quickRejectRequest;
 
-    // Handle request actions through event delegation.
+    // Handle appointment actions through event delegation.
     if (pendingList) {
         pendingList.addEventListener('click', event => {
             const button = event.target.closest('[data-action]');
 
-            if (!button) return;
+            if (!button || button.disabled || pendingRequestActionRunning) return;
 
             const publicId = button.dataset.publicId;
 
             if (!publicId) return;
 
-            if (button.dataset.action === 'approve') {
-                quickApproveRequest(publicId);
-            }
+            button.closest('.appointment-actions-menu')?.removeAttribute('open');
 
-            if (button.dataset.action === 'reject') {
-                quickRejectRequest(publicId);
+            switch (button.dataset.action) {
+                case 'approve':
+                    quickApproveRequest(publicId);
+                    break;
+
+                case 'reject':
+                    quickRejectRequest(publicId);
+                    break;
+
+                case 'details':
+                    quickViewPendingRequest(publicId);
+                    break;
+
+                case 'reschedule':
+                    quickReschedulePendingRequest(publicId);
+                    break;
             }
         }, { signal });
     }
 
-    // Expand or collapse pending requests.
-    if (toggleButton) {
-        toggleButton.addEventListener('click', () => {
-            showAllPendingRequests = !showAllPendingRequests;
-            refreshDashboardData();
-        }, { signal });
-    }
+    previousButton?.addEventListener('click', () => {
+        if (currentPendingRequestIndex <= 0 || pendingRequestActionRunning) return;
 
-    window.addEventListener('storage', handleDashboardStorage, {
-        signal
-    });
+        renderPendingRequestAt(currentPendingRequestIndex - 1, true);
+    }, { signal });
+
+    nextButton?.addEventListener('click', () => {
+        if (
+            currentPendingRequestIndex >= dashboardPendingRequests.length - 1 ||
+            pendingRequestActionRunning
+        ) return;
+
+        renderPendingRequestAt(currentPendingRequestIndex + 1, true);
+    }, { signal });
+
+    dotsContainer?.addEventListener('click', event => {
+        const dot = event.target.closest('[data-pending-index]');
+
+        if (!dot || pendingRequestActionRunning) return;
+
+        renderPendingRequestAt(Number(dot.dataset.pendingIndex), true);
+    }, { signal });
+
+    // Close appointment menus when clicking outside.
+    document.addEventListener('click', event => {
+        document.querySelectorAll('.appointment-actions-menu[open]').forEach(menu => {
+            if (!menu.contains(event.target)) {
+                menu.removeAttribute('open');
+            }
+        });
+    }, { signal });
+
+    // Close appointment menus with Escape.
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+
+        document.querySelectorAll('.appointment-actions-menu[open]').forEach(menu => {
+            menu.removeAttribute('open');
+        });
+    }, { signal });
+
+    window.addEventListener('storage', handleDashboardStorage, { signal });
 }
 
 async function runDashboardQueueAction(action, successMessage) {
@@ -607,233 +661,731 @@ function handleDashboardStorage(event) {
   }
 }
 
+
+function animatePendingRequestRemoval(publicId) {
+    const card = [...document.querySelectorAll('.staff-pending-card')].find(
+        item => item.dataset.appointmentId === String(publicId)
+    );
+
+    if (!card) return Promise.resolve();
+
+    return new Promise(resolve => {
+        let finished = false;
+
+        const finish = () => {
+            if (finished) return;
+
+            finished = true;
+            resolve();
+        };
+
+        card.addEventListener('animationend', finish, { once: true });
+        card.classList.add('is-removing');
+
+        // Fallback in case the animation event does not fire.
+        window.setTimeout(finish, 260);
+    });
+}
+
+function announcePendingRequestResult(message) {
+    const liveRegion = document.getElementById('dashboard-pending-live');
+
+    if (liveRegion) {
+        liveRegion.textContent = '';
+
+        // Allow assistive technology to detect the updated announcement.
+        window.requestAnimationFrame(() => {
+            liveRegion.textContent = message;
+        });
+    }
+}
+
+async function completePendingRequestAction(publicId, action, successMessage) {
+    if (!isDashboardActive || pendingRequestActionRunning) return false;
+
+    pendingRequestActionRunning = true;
+
+    try {
+        await action();
+
+        if (!isDashboardActive) return false;
+
+        announcePendingRequestResult(successMessage);
+        Toast.success(successMessage);
+
+        // Animate the current card out before fetching the updated list.
+        await animatePendingRequestRemoval(publicId);
+
+        if (!isDashboardActive) return false;
+
+        await refreshDashboardData();
+
+        return true;
+
+    } catch (err) {
+        console.error('[AdminDashboard] Pending request action failed:', err);
+
+        if (isDashboardActive) {
+            Toast.error(
+                err.message || 'Unable to update appointment request.'
+            );
+        }
+
+        return false;
+
+    } finally {
+        pendingRequestActionRunning = false;
+    }
+}
+
 function quickApproveRequest(publicId) {
-    if (!isDashboardActive || !publicId) return;
+    if (!isDashboardActive || !publicId || pendingRequestActionRunning) return;
+
+    const appointment = dashboardAppointments.find(
+        apt => String(apt.publicId || apt.id) === String(publicId)
+    );
+
+    const studentName = appointment?.studentName
+        ? decodePendingValue(appointment.studentName)
+        : 'Student';
 
     Modal.confirm({
         title: 'Approve Appointment Request',
         message: 'Are you sure you want to approve this appointment request?',
         confirmText: 'Approve Request',
         confirmClass: 'btn-success',
+
         onConfirm: async () => {
-            try {
-                await AppointmentService.approveAppointment(publicId);
-
-                if (!isDashboardActive) return;
-
-                Toast.success(
-                    'Appointment request approved! Ready for patient check-in.'
-                );
-
-                await refreshDashboardData();
-
-            } catch (err) {
-                console.error('[AdminDashboard] Approval failed:', err);
-
-                Toast.error(
-                    err.message || 'Unable to approve appointment request.'
-                );
-            }
+            return await completePendingRequestAction(
+                publicId,
+                () => AppointmentService.approveAppointment(publicId),
+                `Approved ${studentName}.`
+            );
         }
     });
 }
 
 function quickRejectRequest(publicId) {
-    if (!isDashboardActive || !publicId) return;
+    if (!isDashboardActive || !publicId || pendingRequestActionRunning) return;
+
+    const appointment = dashboardAppointments.find(
+        apt => String(apt.publicId || apt.id) === String(publicId)
+    );
+
+    const studentName = appointment?.studentName
+        ? decodePendingValue(appointment.studentName)
+        : 'Student';
 
     Modal.confirm({
         title: 'Reject Appointment Request',
         message: '<label class="form-label" for="rejection-reason">Reason for rejection</label><textarea id="rejection-reason" class="form-control" rows="3"></textarea>',
         confirmText: 'Reject Request',
         confirmClass: 'btn-danger',
+
         onConfirm: async () => {
-            const reason = document.getElementById('rejection-reason')?.value.trim();
+            const reason = document
+                .getElementById('rejection-reason')
+                ?.value.trim();
 
             if (!reason) {
                 Toast.warning('Please enter a reason.');
                 return false;
             }
 
-            try {
-                await AppointmentService.rejectAppointment(publicId, reason);
-
-                if (!isDashboardActive) return;
-
-                Toast.warning('Appointment request rejected.');
-
-                await refreshDashboardData();
-
-            } catch (err) {
-                console.error('[AdminDashboard] Rejection failed:', err);
-
-                Toast.error(
-                    err.message || 'Unable to reject appointment request.'
-                );
-
-                return false;
-            }
+            return await completePendingRequestAction(
+                publicId,
+                () => AppointmentService.rejectAppointment(publicId, reason),
+                `Rejected ${studentName}.`
+            );
         }
     });
 }
 
-function renderPendingTable(appointments) {
-    const container = document.getElementById('dashboard-requests-list');
-    const countElement = document.getElementById('pending-requests-count');
-    const subtitle = document.getElementById('pending-requests-subtitle');
-    const footer = document.getElementById('pending-requests-footer');
-    const toggleButton = document.getElementById('toggle-pending-requests');
 
-    if (!container) return;
+function quickViewPendingRequest(publicId) {
+    if (!isDashboardActive || !publicId) return;
 
-    const pendingList = appointments
-        .filter(appointment =>
-            appointment.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING
-        )
-        .sort((a, b) =>
-            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    const appointment = dashboardAppointments.find(
+        apt => String(apt.publicId || apt.id) === String(publicId)
+    );
+
+    if (!appointment) {
+        Toast.error('Unable to find this appointment request.');
+        return;
+    }
+
+    const studentName = decodePendingValue(
+        appointment.studentName || 'Unknown Student'
+    );
+
+    const matricNo = decodePendingValue(
+        appointment.matricNo || 'Not available'
+    );
+
+    const serviceName = decodePendingValue(
+        appointment.serviceName || 'General Consultation'
+    );
+
+    const doctorName = decodePendingValue(
+        appointment.doctorName || 'Medical Officer'
+    );
+
+    const timeSlot = decodePendingValue(
+        appointment.timeSlot || '--'
+    );
+
+    const reason = decodePendingValue(
+        appointment.reason || 'No symptoms or notes provided.'
+    );
+
+    Modal.confirm({
+        title: 'Appointment Request Details',
+        message: `
+            <div class="appointment-details-content">
+                <p><strong>Student:</strong> ${escape(studentName)}</p>
+                <p><strong>Matric Number:</strong> ${escape(matricNo)}</p>
+                <p><strong>Service:</strong> ${escape(serviceName)}</p>
+                <p><strong>Assigned Doctor:</strong> ${escape(doctorName)}</p>
+                <p><strong>Time:</strong> ${escape(timeSlot)}</p>
+                <p><strong>Symptoms / Notes:</strong> ${escape(reason)}</p>
+            </div>
+        `,
+        confirmText: 'Close',
+        confirmClass: 'btn-primary'
+    });
+}
+
+function quickReschedulePendingRequest(publicId) {
+    if (!isDashboardActive || !publicId) return;
+
+    const appointment = dashboardAppointments.find(
+        apt => String(apt.publicId || apt.id) === String(publicId)
+    );
+
+    if (!appointment) {
+        Toast.error('Unable to find this appointment request.');
+        return;
+    }
+
+    if (typeof window.adminReschedule !== 'function') {
+        Toast.warning(
+            'Please open Appointment Management to reschedule this request.'
         );
-
-    const totalRequests = pendingList.length;
-    const visibleCount = showAllPendingRequests
-        ? totalRequests
-        : Math.min(3, totalRequests);
-
-    const visibleRequests = pendingList.slice(0, visibleCount);
-
-    if (countElement) {
-        countElement.textContent = totalRequests;
+        return;
     }
 
-    if (subtitle) {
-        subtitle.textContent = totalRequests
-            ? `Showing ${visibleCount} of ${totalRequests} oldest requests first`
-            : 'All caught up';
+    window.adminReschedule(
+        publicId,
+        appointment.appointmentDate,
+        appointment.timeSlot
+    );
+}
+
+function escape(value) {
+    return Utils.escapeHtml(String(value ?? ''));
+}
+
+function decodePendingValue(value) {
+    const text = String(value ?? '');
+
+    try {
+        return decodeURIComponent(text.replace(/\+/g, ' '));
+    } catch {
+        return text;
+    }
+}
+
+function truncateAtWord(value, maxLength = 80) {
+    const text = String(value ?? '').trim();
+
+    if (text.length <= maxLength) {
+        return text;
     }
 
-    if (footer) {
-        footer.hidden = totalRequests <= 3;
+    const truncated = text.slice(0, maxLength);
+    const lastSpace = truncated.lastIndexOf(' ');
+
+    return `${truncated.slice(0, lastSpace > 0 ? lastSpace : maxLength)}...`;
+}
+
+function getAppointmentDateKey(date) {
+    return String(date || '').slice(0, 10);
+}
+
+function getAppointmentDateLabel(date) {
+    const appointmentDate = new Date(`${date}T00:00:00`);
+
+    return appointmentDate.toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    });
+}
+
+function getPendingDateHeading(date) {
+    const appointmentDate = getAppointmentDateKey(date);
+
+    // Get today's date using the clinic's timezone.
+    const todayParts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Lagos',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+    }).formatToParts(new Date());
+
+    const todayValues = Object.fromEntries(
+        todayParts.map(part => [part.type, part.value])
+    );
+
+    const today = [
+        todayValues.year,
+        todayValues.month,
+        todayValues.day
+    ].join('-');
+
+    const dateLabel = getAppointmentDateLabel(appointmentDate);
+
+    if (appointmentDate === today) {
+        return `Today · ${dateLabel}`;
     }
 
-    if (toggleButton) {
-        toggleButton.textContent = showAllPendingRequests
-            ? 'Show fewer'
-            : `View all ${totalRequests} requests`;
+    if (appointmentDate > today) {
+        return `Upcoming · ${dateLabel}`;
     }
 
-    if (totalRequests === 0) {
-        container.innerHTML = `
-            <div class="pending-requests-empty">
-                <p>All caught up</p>
-                <span>There are no pending appointment requests.</span>
+    return `Earlier · ${dateLabel}`;
+}
+
+function getAppointmentTimeValue(time) {
+    const match = String(time || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
+
+    if (!match) return 0;
+
+    let hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    const period = match[3]?.toUpperCase();
+
+    if (period === 'PM' && hours !== 12) hours += 12;
+    if (period === 'AM' && hours === 12) hours = 0;
+
+    return (hours * 60) + minutes;
+}
+
+
+function renderPendingAppointmentCard(apt) {
+    const id = escape(apt.publicId || apt.id);
+
+    const studentName = decodePendingValue(
+        apt.studentName || 'Unknown Student'
+    );
+
+    const matricNo = decodePendingValue(
+        apt.matricNo || 'No matric number'
+    );
+
+    const serviceName = decodePendingValue(
+        apt.serviceName || 'General Consultation'
+    );
+
+    const doctorName = decodePendingValue(
+        apt.doctorName || 'Medical Officer'
+    );
+
+    const timeSlot = decodePendingValue(
+        apt.timeSlot || '--'
+    );
+
+    const reason = decodePendingValue(apt.reason || '');
+
+    const initials = studentName
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map(part => part.charAt(0).toUpperCase())
+        .join('');
+
+    return `
+        <article
+            class="appointment-card status-pending staff-pending-card"
+            data-appointment-id="${id}"
+        >
+
+            <div class="appointment-card-main">
+
+                <!-- STUDENT INFORMATION -->
+                <div class="appointment-card-student">
+
+                    <div class="appointment-avatar">
+                        ${escape(initials)}
+                    </div>
+
+                    <div class="appointment-student-info">
+                        <h4>${escape(studentName)}</h4>
+
+                        <span class="appointment-matric">
+                            <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            >
+                                <rect x="2" y="5" width="20" height="14" rx="2"/>
+                                <circle cx="8" cy="11" r="2"/>
+                                <path d="M5 16c.6-1.4 1.8-2 3-2s2.4.6 3 2"/>
+                                <path d="M14 10h5"/>
+                                <path d="M14 14h3"/>
+                            </svg>
+
+                            <span>${escape(matricNo)}</span>
+                        </span>
+                    </div>
+
+                </div>
+
+                <!-- SERVICE AND APPOINTMENT INFORMATION -->
+                <div class="appointment-card-info">
+
+                    <div class="appointment-info-item">
+                        <span>Service</span>
+                        <strong>${escape(serviceName)}</strong>
+                    </div>
+
+                    <div class="appointment-info-item">
+                        <span>Assigned Doctor</span>
+                        <strong>${escape(doctorName)}</strong>
+                    </div>
+
+                    <div class="appointment-info-item">
+                        <span>Time</span>
+                        <strong>${escape(timeSlot)}</strong>
+                    </div>
+
+                </div>
+
+                <!-- STATUS AND ACTIONS -->
+                <div class="appointment-card-right">
+
+                    <div class="appointment-card-actions">
+
+                        <button
+                            type="button"
+                            class="appointment-action-btn appointment-action-btn-approve"
+                            data-action="approve"
+                            data-public-id="${id}"
+                        >
+                            Approve
+                        </button>
+
+                        <details class="appointment-actions-menu">
+                            <summary
+                                aria-label="More appointment actions"
+                                title="More actions"
+                            ></summary>
+
+                            <div class="appointment-actions-dropdown">
+
+                                <button
+                                    type="button"
+                                    data-action="reject"
+                                    data-public-id="${id}"
+                                >
+                                    Reject Appointment
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-action="reschedule"
+                                    data-public-id="${id}"
+                                >
+                                    Reschedule
+                                </button>
+
+                                <button
+                                    type="button"
+                                    data-action="details"
+                                    data-public-id="${id}"
+                                >
+                                    View Details
+                                </button>
+
+                            </div>
+                        </details>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- SYMPTOMS / NOTES -->
+            ${reason.trim() ? `
+                <div
+                    class="appointment-card-notes"
+                    aria-label="Symptoms / Notes: ${escape(reason)}"
+                >
+                    <strong>Symptoms / Notes:</strong>
+
+                    <span
+                        class="notes-text"
+                        title="${escape(reason)}"
+                    >${escape(truncateAtWord(reason, 80))}</span>
+                </div>
+            ` : ''}
+
+        </article>
+    `;
+}
+
+
+function renderPendingTable(appointments) {
+    const pendingList = document.getElementById('dashboard-requests-list');
+    const pendingCount = document.getElementById('dashboard-pending-count');
+    const pendingSubtitle = document.getElementById('dashboard-pending-subtitle');
+    const pendingFooter = document.getElementById('dashboard-pending-footer');
+    const pendingStepper = document.getElementById('dashboard-pending-stepper');
+    const footerLink = document.getElementById('dashboard-pending-all-link');
+
+    if (!pendingList) return;
+
+    // Keep the currently selected request when dashboard data refreshes.
+    const previousPublicId = dashboardPendingRequests[currentPendingRequestIndex]
+        ? String(
+            dashboardPendingRequests[currentPendingRequestIndex].publicId ||
+            dashboardPendingRequests[currentPendingRequestIndex].id
+        )
+        : null;
+
+    dashboardAppointments = appointments;
+
+    // Only pending appointment requests appear on the dashboard.
+    // Sort by scheduled date and time, oldest first.
+    dashboardPendingRequests = appointments
+        .filter(apt =>
+            ['pending', 'pending_approval'].includes(
+                String(apt.status || '').toLowerCase()
+            )
+        )
+        .sort((a, b) => {
+            const dateComparison = getAppointmentDateKey(a.appointmentDate)
+                .localeCompare(getAppointmentDateKey(b.appointmentDate));
+
+            if (dateComparison !== 0) return dateComparison;
+
+            return getAppointmentTimeValue(a.timeSlot) -
+                getAppointmentTimeValue(b.timeSlot);
+        });
+
+    const total = dashboardPendingRequests.length;
+
+    if (pendingCount) {
+        pendingCount.textContent = total;
+    }
+
+    if (pendingSubtitle) {
+        pendingSubtitle.textContent =
+            'Review one request at a time. Approving moves you to the next.';
+    }
+
+    if (footerLink) {
+        footerLink.href = 'appointments.html?status=pending';
+    }
+
+    if (!total) {
+        currentPendingRequestIndex = 0;
+
+        pendingList.innerHTML = `
+            <div class="staff-pending-empty">
+                <strong>All caught up</strong>
+                <span>No requests are waiting for triage.</span>
             </div>
         `;
+
+        if (pendingStepper) pendingStepper.hidden = true;
+        if (pendingFooter) pendingFooter.hidden = false;
+
+        if (footerLink) {
+            footerLink.textContent = 'Open Appointments page →';
+        }
 
         return;
     }
 
-    container.innerHTML = visibleRequests.map(apt => {
-        const studentName = apt.studentName || 'Student';
-        const matricNo = apt.matricNo || 'Not available';
+    let animateNextRequest = false;
 
-        const serviceName =
-            apt.service?.name ||
-            apt.serviceName ||
-            'Consultation';
-
-        const appointmentDate = apt.date || apt.appointmentDate;
-        const appointmentTime = apt.startTime || '';
-
-        const formattedDate = formatPendingRequestDate(
-            appointmentDate,
-            appointmentTime
+    if (previousPublicId) {
+        const preservedIndex = dashboardPendingRequests.findIndex(
+            apt => String(apt.publicId || apt.id) === previousPublicId
         );
 
-        const publicId = Utils.escapeHtml(apt.publicId || '');
+        if (preservedIndex >= 0) {
+            currentPendingRequestIndex = preservedIndex;
+        } else {
+            // The selected request was approved or rejected.
+            // Show the next request at the same position.
+            animateNextRequest = true;
 
-        const initials = studentName
-            .trim()
-            .split(/\s+/)
-            .slice(0, 2)
-            .map(part => part.charAt(0))
-            .join('')
-            .toUpperCase();
+            currentPendingRequestIndex = Math.min(
+                currentPendingRequestIndex,
+                total - 1
+            );
+        }
+    } else {
+        currentPendingRequestIndex = Math.min(
+            currentPendingRequestIndex,
+            total - 1
+        );
+    }
 
-        return `
-            <article class="pending-request-item">
+    if (pendingStepper) pendingStepper.hidden = false;
+    if (pendingFooter) pendingFooter.hidden = false;
 
-                <div class="pending-request-student">
-                    <div class="pending-request-avatar">
-                        ${Utils.escapeHtml(initials)}
-                    </div>
+    if (footerLink) {
+        footerLink.textContent =
+            `View all ${total} requests → `;
+    }
 
-                    <div class="pending-request-details">
-                        <div class="pending-request-name">
-                            ${Utils.escapeHtml(studentName)}
-                        </div>
+    renderPendingRequestAt(currentPendingRequestIndex, animateNextRequest);
+}
 
-                        <div class="pending-request-matric">
-                            ${Utils.escapeHtml(matricNo)}
-                        </div>
+function renderPendingRequestAt(index, animate = false) {
+    const pendingList = document.getElementById('dashboard-requests-list');
+    const pendingPosition = document.getElementById('dashboard-pending-position');
+    const previousButton = document.getElementById('dashboard-pending-previous');
+    const nextButton = document.getElementById('dashboard-pending-next');
+    const dateHeading = document.getElementById('dashboard-pending-date-heading');
+    const dotsContainer = document.getElementById('dashboard-pending-dots');
 
-                        <div class="pending-request-meta">
-                            <span class="pending-request-service">
-                                ${Utils.escapeHtml(serviceName)}
-                            </span>
+    if (!pendingList || !dashboardPendingRequests.length) return;
 
-                            <span class="pending-request-date">
-                                ${Utils.escapeHtml(formattedDate)}
-                            </span>
-                        </div>
-                    </div>
-                </div>
+    const total = dashboardPendingRequests.length;
 
-                <div class="pending-request-actions">
+    currentPendingRequestIndex = Math.max(
+        0,
+        Math.min(Number(index) || 0, total - 1)
+    );
+
+    // Close any open three-dot menu before replacing the card.
+    pendingList.querySelectorAll('.appointment-actions-menu[open]')
+        .forEach(menu => menu.removeAttribute('open'));
+
+    const currentAppointment =
+        dashboardPendingRequests[currentPendingRequestIndex];
+
+    // Update the date heading for the currently selected request.
+    if (dateHeading) {
+        dateHeading.textContent = getPendingDateHeading(
+            currentAppointment.appointmentDate
+        );
+
+        dateHeading.classList.remove('is-entering');
+
+        if (animate) {
+            void dateHeading.offsetWidth;
+            dateHeading.classList.add('is-entering');
+        }
+    }
+
+    // Render the selected appointment card.
+    pendingList.innerHTML = `
+        <div class="appointment-date-cards">
+            ${renderPendingAppointmentCard(currentAppointment)}
+        </div>
+    `;
+
+    if (animate) {
+        pendingList.querySelector('.staff-pending-card')
+            ?.classList.add('is-entering');
+    }
+
+    // Update position text.
+    if (pendingPosition) {
+        pendingPosition.innerHTML =
+            `<strong>${currentPendingRequestIndex + 1}</strong> of ${total}`;
+    }
+
+    // Update previous and next button states.
+    if (previousButton) {
+        previousButton.disabled = currentPendingRequestIndex === 0;
+    }
+
+    if (nextButton) {
+        nextButton.disabled = currentPendingRequestIndex === total - 1;
+    }
+
+    // Render navigation dots only when there are eight or fewer requests.
+    if (dotsContainer) {
+        dotsContainer.hidden = total > 8;
+
+        if (total <= 8) {
+            dotsContainer.innerHTML = dashboardPendingRequests
+                .map((apt, dotIndex) => `
                     <button
                         type="button"
-                        class="pending-approve-btn"
-                        data-action="approve"
-                        data-public-id="${publicId}"
-                    >
-                        Approve
-                    </button>
+                        class="staff-pending-dot ${dotIndex === currentPendingRequestIndex ? 'is-active' : ''}"
+                        data-pending-index="${dotIndex}"
+                        aria-label="Go to request ${dotIndex + 1}"
+                        aria-current="${dotIndex === currentPendingRequestIndex ? 'step' : 'false'}"
+                    ></button>
+                `)
+                .join('');
+        } else {
+            dotsContainer.innerHTML = '';
+        }
+    }
 
-                    <button
-                        type="button"
-                        class="pending-reject-btn"
-                        data-action="reject"
-                        data-public-id="${publicId}"
-                        aria-label="Reject appointment request from ${Utils.escapeHtml(studentName)}"
-                        title="Reject request"
-                    >
-                        <span aria-hidden="true">&times;</span>
-                    </button>
-                </div>
-
-            </article>
-        `;
-    }).join('');
+    // Animate navigation controls when moving between requests.
+    if (animate) {
+        previousButton?.classList.add('is-entering');
+        nextButton?.classList.add('is-entering');
+        dotsContainer?.classList.add('is-entering');
+    } else {
+        previousButton?.classList.remove('is-entering');
+        nextButton?.classList.remove('is-entering');
+        dotsContainer?.classList.remove('is-entering');
+    }
 }
 
 function formatPendingRequestDate(date, time) {
     if (!date) return 'Date unavailable';
 
-    const dateTime = new Date(
-        `${date}T${time || '00:00:00'}`
-    );
+    const dateParts = String(date).slice(0, 10).split('-').map(Number);
 
-    if (Number.isNaN(dateTime.getTime())) {
+    if (
+        dateParts.length !== 3 ||
+        dateParts.some(value => !Number.isFinite(value))
+    ) {
         return 'Date unavailable';
     }
+
+    const [year, month, day] = dateParts;
+    const appointmentDate = new Date(year, month - 1, day);
+
+    if (Number.isNaN(appointmentDate.getTime())) {
+        return 'Date unavailable';
+    }
+
+    const minutes = getAppointmentTimeValue(time);
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+
+    appointmentDate.setHours(hours, remainingMinutes, 0, 0);
 
     return new Intl.DateTimeFormat('en-GB', {
         weekday: 'short',
         day: '2-digit',
         month: 'short',
-        hour: '2-digit',
+        hour: 'numeric',
         minute: '2-digit',
         hour12: true
-    }).format(dateTime).replace(',', ' ·');
+    }).format(appointmentDate).replace(',', ' ·');
 }
+
 
 function renderDoctorWorkloads(doctors) {
   const container = document.getElementById('dashboard-doctor-workloads');

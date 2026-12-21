@@ -1,4 +1,3 @@
-
 /* =========================================
    STAFF DASHBOARD - OPERATIONAL STAT CARDS
 ========================================= */
@@ -609,316 +608,593 @@
 }
 
 
+
 /* =========================================
-   STAFF DASHBOARD - PENDING REQUESTS
+   STAFF DASHBOARD - NEEDS YOUR ACTION
+   One-at-a-time appointment review panel
 ========================================= */
 
 .staff-pending-requests {
+    --pending-navy: #0B2459;
+    --pending-muted: #64748B;
+    --pending-border: #E3E8F2;
+    --pending-soft-bg: #F8FAFC;
+    --pending-card-bg: #FFFFFF;
+    --pending-text: #26364B;
+    --pending-avatar-bg: #EEF2FF;
+    --pending-divider: #EEF1F5;
+    --pending-focus: #0B2459;
+
     width: 100%;
-    min-width: 0;
+    padding: 0 !important;
+    border-radius: 20px;
+    overflow: visible !important;
+    background: var(--pending-card-bg);
+    color: var(--pending-text);
 }
 
-.staff-pending-requests .card-header {
+/* Dark theme */
+
+[data-theme="dark"] .staff-pending-requests,
+.dark .staff-pending-requests {
+    --pending-navy: #AFC5FF;
+    --pending-muted: #A1AEC2;
+    --pending-border: #334155;
+    --pending-soft-bg: #1E293B;
+    --pending-card-bg: #172235;
+    --pending-text: #E2E8F0;
+    --pending-avatar-bg: #263653;
+    --pending-divider: #334155;
+    --pending-focus: #AFC5FF;
+}
+
+/* Header */
+
+.staff-pending-requests .staff-pending-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+    padding: 20px 24px 16px;
 }
 
-.staff-pending-requests .card-header h3 {
+.staff-pending-requests .staff-pending-title-row {
     display: flex;
     align-items: center;
     gap: 10px;
 }
 
-/* Pending count */
+.staff-pending-requests .staff-pending-title-row h3 {
+    margin: 0;
+    color: var(--pending-navy);
+    font-size: 17px;
+    font-weight: 700;
+}
 
-.pending-count {
+.staff-pending-requests .staff-pending-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 23px;
-    height: 23px;
+    min-width: 24px;
+    height: 24px;
     padding: 0 7px;
     border-radius: 20px;
-    background: #FEF3C7;
-    color: #92400E;
+    background: #EEF2FF;
+    color: #0B2459;
     font-size: 12px;
     font-weight: 700;
 }
 
-/* Panel content */
-
-.staff-pending-requests .card-body {
-    padding: 18px 24px 20px;
-}
-
-.pending-requests-subtitle {
-    margin: 0 0 14px;
-    color: var(--color-text-muted);
+.staff-pending-requests .staff-pending-subtitle {
+    margin: 5px 0 0;
+    color: var(--pending-muted);
     font-size: 12px;
     line-height: 1.5;
 }
 
-/* Request list */
+/* =========================================
+   REQUEST STEPPER
+========================================= */
 
-.pending-requests-list {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-}
-
-/* Individual request */
-
-.pending-request-item {
+.staff-pending-requests .staff-pending-stepper {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
-    min-width: 0;
-    padding: 15px 16px;
-    border: 1px solid var(--color-divider);
-    border-radius: 12px;
-    background: var(--color-surface);
-    animation: pending-request-enter 250ms ease both;
-    transition:
-        background 180ms ease,
-        border-color 180ms ease,
-        opacity 220ms ease,
-        transform 220ms ease;
+    gap: 16px;
+    padding: 0 24px 14px;
 }
 
-.pending-request-item:hover {
-    border-color: var(--color-border, #CBD5E1);
-    background: var(--color-surface-hover, #F8FAFC);
-}
-
-/* Student information */
-
-.pending-request-student {
+.staff-pending-requests .staff-pending-navigation {
     display: flex;
     align-items: center;
-    gap: 13px;
-    flex: 1;
-    min-width: 0;
+    gap: 12px;
 }
 
-.pending-request-avatar {
+.staff-pending-requests .staff-pending-nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    padding: 0;
+    border: 1px solid var(--pending-border);
+    border-radius: 50%;
+    background: var(--pending-card-bg);
+    color: var(--pending-navy);
+    font-size: 23px;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        background-color 0.18s ease,
+        border-color 0.18s ease,
+        opacity 0.18s ease;
+}
+
+.staff-pending-requests .staff-pending-nav-btn:hover:not(:disabled) {
+    background: var(--pending-soft-bg);
+    border-color: var(--pending-navy);
+}
+
+.staff-pending-requests .staff-pending-nav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.staff-pending-requests .staff-pending-position {
+    color: var(--pending-muted);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.staff-pending-requests .staff-pending-position strong {
+    color: var(--pending-navy);
+    font-weight: 700;
+}
+
+.staff-pending-requests .staff-pending-dots {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex: 0 0 40px;
-    width: 40px;
-    height: 40px;
-    border-radius: 11px;
-    background: #E8EEF8;
-    color: #243B64;
-    font-size: 13px;
-    font-weight: 700;
-    text-transform: uppercase;
+    gap: 6px;
+
+    width: 100%;
+    margin: 14px 0 0;
+    padding: 0;
+    position: static;
 }
 
-.pending-request-details {
+.staff-pending-requests .staff-pending-dot {
+    display: block;
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: #CBD5E1;
+    cursor: pointer;
+    transition:
+        width 0.2s ease,
+        background-color 0.2s ease;
+}
+
+.staff-pending-requests .staff-pending-dot.is-active {
+    width: 18px;
+    flex-basis: 18px;
+    background: var(--pending-navy);
+}
+
+.staff-pending-requests .staff-pending-nav-btn:focus-visible,
+.staff-pending-requests .staff-pending-dot:focus-visible,
+.staff-pending-requests .staff-pending-all-link:focus-visible {
+    outline: 2px solid var(--pending-focus);
+    outline-offset: 3px;
+}
+
+/* =========================================
+   APPOINTMENT DATE GROUP
+========================================= */
+
+.staff-pending-requests .appointment-period-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+}
+
+.staff-pending-requests .appointment-date-heading {
+    margin: 0;
+    color: var(--pending-navy);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.staff-pending-requests .appointment-date-cards {
+    width: 100%;
+}
+
+/* =========================================
+   CURRENT APPOINTMENT CARD
+   Preserve existing card appearance
+========================================= */
+
+.staff-pending-requests .staff-pending-list {
+    display: flex;
+    flex-direction: column;
+    padding: 0 24px;
+    overflow: visible !important;
+}
+
+.staff-pending-requests .staff-pending-list
+.appointment-card.staff-pending-card {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 16px 20px !important;
+    background: var(--pending-card-bg) !important;
+    border: 1px solid var(--pending-border) !important;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+}
+
+/* Main card layout */
+
+.staff-pending-requests .staff-pending-card .appointment-card-main {
+    display: grid;
+    grid-template-columns: minmax(170px, 0.85fr) minmax(0, 2fr) auto;
+    align-items: center;
+    gap: 24px;
+    width: 100%;
+}
+
+/* Student */
+
+.staff-pending-requests .staff-pending-card .appointment-card-student {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     min-width: 0;
 }
 
-.pending-request-name {
-    overflow: hidden;
-    color: var(--color-text-primary, #172B4D);
-    font-size: 14px;
+.staff-pending-requests .staff-pending-card .appointment-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--pending-avatar-bg);
+    color: var(--pending-navy);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-student-info {
+    min-width: 0;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-student-info h4 {
+    margin: 0 0 4px;
+    color: var(--pending-navy) !important;
+    font-size: 13px;
     font-weight: 700;
     line-height: 1.4;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
-.pending-request-matric {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-top: 2px;
-    color: var(--color-text-muted, #64748B);
-    font-size: 12px;
-    line-height: 1.4;
-}
-
-.pending-request-matric::before {
-    content: "";
-    width: 4px;
-    height: 4px;
-    flex: 0 0 4px;
-    border-radius: 50%;
-    background: #94A3B8;
-}
-
-/* Service and appointment date */
-
-.pending-request-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-    margin-top: 7px;
-}
-
-.pending-request-service {
+.staff-pending-requests .staff-pending-card .appointment-matric {
     display: inline-flex;
     align-items: center;
-    max-width: 100%;
-    padding: 4px 9px;
-    overflow: hidden;
-    border-radius: 5px;
-    background: #E6F5F3;
-    color: #087F73;
-    font-size: 11.5px;
-    font-weight: 600;
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.pending-request-date {
-    color: var(--color-text-muted, #64748B);
+    gap: 6px;
+    margin: 0;
+    color: var(--pending-muted) !important;
     font-size: 12px;
+    font-weight: 500;
     line-height: 1.4;
 }
 
-/* Request actions */
+.staff-pending-requests .staff-pending-card .appointment-matric svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--pending-muted);
+}
 
-.pending-request-actions {
+/* Service, doctor and time */
+
+.staff-pending-requests .staff-pending-card .appointment-card-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(85px, 0.7fr);
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-info-item span {
+    color: #8490A3 !important;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-info-item strong {
+    color: var(--pending-text) !important;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+/* Actions */
+
+.staff-pending-requests .staff-pending-card .appointment-card-right {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
-    flex: 0 0 auto;
 }
 
-.pending-approve-btn {
+.staff-pending-requests .staff-pending-card .appointment-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-action-btn-approve {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 88px;
+    min-width: 76px;
     height: 34px;
     padding: 0 14px;
-    border: 1px solid #243B64;
-    border-radius: 20px;
-    background: #243B64;
+    border: none;
+    border-radius: 6px;
+    background: #0F766E;
     color: #FFFFFF;
-    font-family: inherit;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition:
-        background 160ms ease,
-        border-color 160ms ease,
-        transform 160ms ease;
 }
 
-.pending-approve-btn:hover {
-    border-color: #172B4D;
-    background: #172B4D;
+.staff-pending-requests .staff-pending-card .appointment-action-btn-approve:hover {
+    background: #115E59;
 }
 
-.pending-reject-btn {
-    display: inline-flex;
+/* Three-dot menu */
+
+.staff-pending-requests .staff-pending-card .appointment-actions-menu {
+    position: relative;
+    flex: 0 0 34px;
+    width: 34px;
+    min-width: 34px;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-menu summary {
+    display: flex;
     align-items: center;
     justify-content: center;
     width: 34px;
     height: 34px;
     padding: 0;
-    border: 1px solid var(--color-divider);
-    border-radius: 50%;
-    background: transparent;
-    color: #DC5555;
-    font-family: inherit;
-    font-size: 21px;
-    font-weight: 400;
-    line-height: 1;
+    border: 1px solid var(--pending-border);
+    border-radius: 6px;
+    background: var(--pending-card-bg);
+    color: var(--pending-muted);
     cursor: pointer;
-    transition:
-        background 160ms ease,
-        border-color 160ms ease,
-        color 160ms ease;
+    list-style: none;
 }
 
-.pending-reject-btn:hover {
-    border-color: #FECACA;
-    background: #FEF2F2;
-    color: #B91C1C;
-}
-
-/* Keyboard accessibility */
-
-.pending-approve-btn:focus-visible,
-.pending-reject-btn:focus-visible,
-#toggle-pending-requests:focus-visible {
-    outline: 3px solid rgba(59, 130, 246, 0.35);
-    outline-offset: 3px;
-}
-
-/* Expand / collapse */
-
-.pending-requests-footer {
-    display: flex;
-    justify-content: center;
-    padding-top: 16px;
-}
-
-.pending-requests-footer[hidden] {
+.staff-pending-requests .staff-pending-card .appointment-actions-menu summary::-webkit-details-marker {
     display: none;
 }
 
-#toggle-pending-requests {
-    min-height: 36px;
-    padding: 0 16px;
-    border: 1px solid var(--color-divider);
+.staff-pending-requests .staff-pending-card .appointment-actions-menu summary::before {
+    content: "\2022\2022\2022";
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-menu summary:hover,
+.staff-pending-requests .staff-pending-card .appointment-actions-menu[open] summary {
+    background: var(--pending-soft-bg);
+    border-color: #CBD5E1;
+    color: var(--pending-navy);
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    min-width: 175px;
+    padding: 5px;
+    background: var(--pending-card-bg);
+    border: 1px solid var(--pending-border);
     border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 42, 68, 0.13);
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-dropdown [data-action] {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 5px;
     background: transparent;
-    color: var(--color-text-primary, #243B64);
+    color: var(--pending-text);
     font-family: inherit;
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
+    text-align: left;
     cursor: pointer;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-dropdown [data-action]:hover {
+    background: var(--pending-soft-bg);
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-dropdown [data-action="reject"] {
+    color: #B3261E;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-actions-dropdown [data-action="reject"]:hover {
+    background: #FBE7E5;
+}
+
+/* Symptoms / Notes */
+
+.staff-pending-requests .staff-pending-card .appointment-card-notes {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--pending-divider);
+    color: var(--pending-muted);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-card-notes strong {
+    flex-shrink: 0;
+    color: var(--pending-muted);
+    font-weight: 600;
+}
+
+.staff-pending-requests .staff-pending-card .notes-text {
+    color: var(--pending-muted);
+}
+
+
+/* =========================================
+   FOOTER
+========================================= */
+
+.staff-pending-requests .staff-pending-footer {
+    padding: 16px 24px 24px;
+    text-align: center;
+}
+
+.staff-pending-requests .staff-pending-all-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-height: 38px;
+    padding: 0 20px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--pending-avatar-bg);
+    color: var(--pending-navy);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
     transition:
-        background 160ms ease,
-        border-color 160ms ease;
+        background-color 0.18s ease,
+        border-color 0.18s ease;
 }
 
-#toggle-pending-requests:hover {
-    border-color: #CBD5E1;
-    background: var(--color-surface-hover, #F8FAFC);
+.staff-pending-requests .staff-pending-all-link:hover {
+    background: #DCE6F5;
+    border-color: var(--pending-navy);
 }
 
-/* Empty state */
+.staff-pending-requests .staff-pending-all-link:focus-visible {
+    outline: 2px solid var(--pending-focus);
+    outline-offset: 2px;
+}
 
-.pending-requests-empty {
+/* =========================================
+   EMPTY STATE
+========================================= */
+
+.staff-pending-requests .staff-pending-empty {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 5px;
-    min-height: 120px;
+    min-height: 130px;
+    padding: 20px 24px;
     text-align: center;
 }
 
-.pending-requests-empty p {
-    margin: 0;
-    color: var(--color-text-primary, #172B4D);
+.staff-pending-requests .staff-pending-empty strong {
+    color: #0F766E;
     font-size: 14px;
     font-weight: 700;
 }
 
-.pending-requests-empty span {
-    color: var(--color-text-muted, #64748B);
+.staff-pending-requests .staff-pending-empty span {
+    color: var(--pending-muted);
     font-size: 12px;
+    line-height: 1.5;
 }
 
-/* Entry animation */
+/* Screen-reader announcement */
 
-@keyframes pending-request-enter {
+.staff-pending-requests .staff-pending-live-region {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* =========================================
+   REQUEST TRANSITIONS
+========================================= */
+
+.staff-pending-requests .staff-pending-card.is-removing {
+    animation: pendingCardExit 220ms ease-in both;
+    pointer-events: none;
+}
+
+.staff-pending-requests .staff-pending-card.is-entering {
+    animation: pendingCardEnter 260ms ease-out both;
+}
+
+.staff-pending-requests .staff-pending-navigation.is-entering,
+.staff-pending-requests .staff-pending-dots.is-entering {
+    animation: pendingControlsEnter 220ms ease-out both;
+}
+
+@keyframes pendingCardExit {
+    from {
+        opacity: 1;
+        transform: translateX(0);
+    }
+
+    to {
+        opacity: 0;
+        transform: translateX(100%);
+    }
+}
+
+@keyframes pendingCardEnter {
     from {
         opacity: 0;
-        transform: translateY(7px);
+        transform: translateY(8px);
     }
 
     to {
@@ -927,62 +1203,155 @@
     }
 }
 
-/* Responsive layout */
+@keyframes pendingControlsEnter {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Respect reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+    .staff-pending-requests *,
+    .staff-pending-requests *::before,
+    .staff-pending-requests *::after {
+        scroll-behavior: auto !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
 
 @media (max-width: 900px) {
-    .pending-request-item {
-        align-items: flex-start;
+    .staff-pending-requests .staff-pending-card .appointment-card-main {
+        grid-template-columns: 1fr auto;
+        gap: 16px;
     }
 
-    .pending-request-student {
-        align-items: flex-start;
+    .staff-pending-requests .staff-pending-card .appointment-card-info {
+        grid-column: 1 / -1;
+        grid-row: 2;
     }
 
-    .pending-request-meta {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 5px;
+    .staff-pending-requests .staff-pending-card .appointment-card-right {
+        grid-column: 2;
+        grid-row: 1;
     }
 }
 
 @media (max-width: 560px) {
-    .staff-pending-requests .card-body {
-        padding: 16px;
+    .staff-pending-requests .staff-pending-header {
+        padding: 18px 16px 14px;
     }
 
-    .pending-request-item {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 13px;
-        padding: 13px;
+    .staff-pending-requests .staff-pending-stepper {
+        padding: 0 16px 14px;
     }
 
-    .pending-request-actions {
-        justify-content: flex-end;
-        padding-top: 10px;
-        border-top: 1px solid var(--color-divider);
+    .staff-pending-requests .staff-pending-list {
+        padding: 0 16px;
     }
 
-    .pending-request-name {
-        white-space: normal;
+    .staff-pending-requests .staff-pending-card.appointment-card {
+        padding: 14px !important;
     }
 
-    .pending-request-service {
-        white-space: normal;
+    .staff-pending-requests .staff-pending-card .appointment-card-main {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-card-right {
+        grid-column: 1;
+        grid-row: auto;
+        justify-content: flex-start;
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-card-info {
+        grid-template-columns: 1fr 1fr;
+        grid-column: 1;
+        grid-row: auto;
+        gap: 14px;
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-info-item:first-child {
+        grid-column: 1 / -1;
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-actions-dropdown {
+        right: auto;
+        left: 0;
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-card-notes {
+        flex-wrap: wrap;
+    }
+
+    .staff-pending-requests .staff-pending-footer {
+        padding: 0 16px 16px;
     }
 }
 
-/* Reduced motion */
+.staff-pending-requests [hidden] {
+    display: none !important;
+}
 
-@media (prefers-reduced-motion: reduce) {
-    .pending-request-item {
-        animation: none;
-        transition: none;
-    }
+/* =========================================
+   STAFF DASHBOARD - PENDING REQUESTS FOOTER
+========================================= */
 
-    .pending-approve-btn,
-    .pending-reject-btn,
-    #toggle-pending-requests {
-        transition: none;
-    }
+.staff-pending-requests .staff-pending-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 24px 24px;
+    text-align: left;
+}
+
+/* Request navigation dots */
+
+.staff-pending-requests .staff-pending-dots {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+
+    width: auto;
+    margin: 0;
+    padding: 0;
+    flex: 0 0 auto;
+}
+
+/* View all requests link */
+
+.staff-pending-requests .staff-pending-all-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    min-height: 38px;
+    margin-left: auto;
+    padding: 0 20px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: var(--pending-avatar-bg);
+    color: var(--pending-navy);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition:
+        background-color 0.18s ease,
+        border-color 0.18s ease;
 }
