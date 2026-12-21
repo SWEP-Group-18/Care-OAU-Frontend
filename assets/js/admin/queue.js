@@ -710,7 +710,7 @@ function updateCallerUI() {
         );
 
         elName.textContent =
-            `${currentActiveItem.studentName || 'Student'} (${currentActiveItem.matricNo || 'Not available'})`;
+            `${currentActiveItem.studentName || 'Student'} • ${currentActiveItem.matricNo || 'Not available'}`;
     }
 
     // Consulting room and service animation

@@ -226,7 +226,7 @@
 
     padding: 12px 24px !important;
     box-sizing: border-box !important;
-    flex: 0 0 auto !important;
+    flex: 0 0 190px !important;
 
     display: flex;
     align-items: center;
@@ -238,9 +238,56 @@
 
 /* Keep active patient console text rows consistent */
 #caller-patient-name {
-    display: block;
-    min-height: 22px;
-    line-height: 22px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    min-width: 0;
+    width: 100%;
+    min-height: 26px;
+
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+/* Student name */
+.caller-student-name {
+    flex: 0 1 auto;
+    min-width: 0;
+
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    color: #0B2459;
+    font: inherit;
+}
+
+/* Matric number */
+
+.caller-student-matric {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+
+    flex: 0 0 auto;
+    white-space: nowrap;
+
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    color: #0B2459 !important;
+}
+
+.caller-student-matric::before {
+    content: "";
+    width: 4px;
+    height: 4px;
+    flex: 0 0 4px;
+
+    border-radius: 50%;
+    background: #0B2459;
 }
 
 /* Consulting room and service information */
@@ -248,20 +295,28 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    width: 100%;
+    min-width: 0;
     margin-top: 5px;
     min-height: 20px;
     line-height: 20px;
+    overflow: hidden;
 }
 
 #caller-service-info svg {
     width: 13px;
     height: 13px;
-    flex-shrink: 0;
+    flex: 0 0 13px;
 }
 
 #caller-service-info-text {
-    display: inline-block;
+    display: block;
     min-width: 0;
+    overflow: hidden;
+
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
     font-size: 12px !important;
     font-weight: 400 !important;
     line-height: 20px;
@@ -360,6 +415,7 @@
 }
 
 /* Subtle active status pulse */
+
 @keyframes consoleStatusPulse {
     0%, 100% {
         opacity: 1;
@@ -400,6 +456,17 @@
     }
 }
 
+/* =========================================
+   QUEUE CALLER CONSOLE CONTAINER
+========================================= */
+
+.queue-caller-card {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Remove unwanted borders, shadows and pseudo-elements */
+
 .queue-caller-card,
 .queue-caller-card .caller-display {
     border: none !important;
@@ -423,96 +490,14 @@
    QUEUE CALLER CONSOLE LAYOUT
 ========================================= */
 
-.queue-caller-card {
-    width: 100%;
-}
-
-.caller-display {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 16px 20px;
-    width: 100%;
-}
-
-.current-ticket {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    min-width: 0;
-}
-
-.ticket-patient-details {
-    min-width: 0;
-}
-
-/* Main action buttons */
-.caller-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: nowrap;
-    gap: 10px;
-    min-width: 0;
-}
-
-.caller-actions .btn {
-    flex: 0 0 auto !important;
-    width: auto !important;
-    min-height: 48px;
-    white-space: nowrap;
-    box-sizing: border-box;
-}
-
-/* Active patient: buttons move to a second row */
-.queue-caller-card .caller-display.has-active-patient {
-    display: flex !important;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 16px;
-}
-
-.queue-caller-card .has-active-patient .current-ticket {
-    width: 100%;
-}
-
-.queue-caller-card .has-active-patient .caller-actions {
-    width: 100%;
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    margin-top: 2px;
-}
-
-/* Responsive layout */
-@media (max-width: 900px) {
-    .caller-display {
-        display: flex !important;
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .caller-actions {
-        justify-content: flex-start;
-        flex-wrap: wrap;
-    }
-}
-
-
-/* =========================================
-   QUEUE CALLER CONSOLE LAYOUT
-========================================= */
-
-.queue-caller-card {
-    width: 100%;
-}
-
 /* Keep the same horizontal layout in both states */
 .caller-display {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) max-content;
     align-items: center;
     column-gap: 24px;
     width: 100%;
+    min-width: 0;
 }
 
 /* Ticket and patient information */
@@ -525,41 +510,23 @@
 }
 
 .ticket-patient-details {
-    min-width: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
+    min-width: 0;
+    overflow: hidden;
 }
 
-/* Patient name and matric number stay on one line */
-#caller-patient-name {
-    display: block;
-    white-space: nowrap;
-    overflow: visible;
-    min-height: 22px;
-    line-height: 22px;
-    font-size: 15px;
-}
-
-/* Room and service information */
-#caller-service-info {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 5px;
-    min-height: 20px;
-    line-height: 20px;
-    white-space: nowrap;
-}
-
-/* Buttons remain in the same position */
+/* Main action buttons */
 .caller-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
     flex-wrap: nowrap;
     gap: 10px;
+    width: max-content;
     min-width: max-content;
+    flex-shrink: 0;
 }
 
 .caller-actions .btn {
@@ -573,26 +540,43 @@
 /* Do not change the layout when a patient is active */
 .caller-display.has-active-patient {
     display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto;
-    flex-direction: unset;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+}
+
+.caller-display.has-active-patient .current-ticket {
+    min-width: 0;
 }
 
 .caller-display.has-active-patient .caller-actions {
+    width: max-content;
+    min-width: max-content;
     justify-content: flex-end;
     flex-wrap: nowrap;
     margin-top: 0;
 }
 
-/* Responsive fallback for smaller screens */
-@media (max-width: 1050px) {
+/* =========================================
+   RESPONSIVE LAYOUT
+========================================= */
+
+@media (max-width: 900px) {
     .caller-display {
         grid-template-columns: minmax(0, 1fr);
-        row-gap: 18px;
+        row-gap: 16px;
     }
 
     .caller-actions {
         justify-content: flex-start;
         flex-wrap: wrap;
+        width: 100%;
+        min-width: 0;
+    }
+
+    .caller-display.has-active-patient .caller-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        width: 100%;
         min-width: 0;
     }
 }
@@ -607,8 +591,19 @@
         white-space: normal;
     }
 
-    #caller-service-info {
+    #caller-service-info-text {
         white-space: normal;
     }
 }
 
+#caller-patient-name,
+#caller-patient-name .caller-student-name,
+#caller-patient-name .caller-student-matric {
+    color: #0B2459 !important;
+    opacity: 1 !important;
+}
+
+#caller-patient-name .caller-student-name,
+#caller-patient-name .caller-student-matric {
+    font-weight: 600;
+}

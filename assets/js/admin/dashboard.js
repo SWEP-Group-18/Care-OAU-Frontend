@@ -252,7 +252,6 @@ function updateCallerDisplay(queue) {
     const btnCallNext = document.getElementById('btn-call-next');
     const btnStart = document.getElementById('btn-start-consult');
     const btnComplete = document.getElementById('btn-complete-visit');
-    const btnNoShow = document.getElementById('btn-mark-noshow');
 
     if (!currentCallerItem) {
         updateDashboardConsoleText(
@@ -283,7 +282,6 @@ function updateCallerDisplay(queue) {
 
         if (btnStart) btnStart.disabled = true;
         if (btnComplete) btnComplete.disabled = true;
-        if (btnNoShow) btnNoShow.disabled = true;
 
         return;
     }
@@ -308,6 +306,17 @@ function updateCallerDisplay(queue) {
     const serviceName =
         patient.serviceName || 'Service';
 
+    // Abbreviate middle names while keeping the first and last names.
+    const nameParts = String(studentName).trim().split(/\s+/);
+
+    const displayName = nameParts.length > 2
+        ? [
+            nameParts[0],
+            ...nameParts.slice(1, -1).map(name => `${name.charAt(0)}.`),
+            nameParts[nameParts.length - 1]
+        ].join(' ')
+        : String(studentName).trim();
+
     updateDashboardConsoleText(
         elNum,
         queueNumber,
@@ -318,11 +327,37 @@ function updateCallerDisplay(queue) {
         elNum.classList.remove('ticket-empty');
     }
 
-    updateDashboardConsoleText(
-        elName,
-        `${studentName} (${matricNo})`,
-        'console-details-enter'
-    );
+    // Keep the name and matric number in separate elements.
+    if (elName) {
+        const currentName = elName.querySelector('.caller-student-name');
+        const currentMatric = elName.querySelector('.caller-student-matric');
+
+        if (
+            !currentName ||
+            !currentMatric ||
+            currentName.textContent !== displayName ||
+            currentMatric.textContent !== `(${matricNo})`
+        ) {
+            elName.replaceChildren();
+
+            const nameElement = document.createElement('span');
+            nameElement.className = 'caller-student-name';
+            nameElement.textContent = displayName;
+
+            const matricElement = document.createElement('span');
+            matricElement.className = 'caller-student-matric';
+            matricElement.textContent = matricNo;
+
+            elName.append(nameElement, matricElement);
+
+            elName.classList.remove('console-details-enter');
+
+            // Force reflow so the animation can restart.
+            void elName.offsetWidth;
+
+            elName.classList.add('console-details-enter');
+        }
+    }
 
     updateDashboardConsoleText(
         elInfo,
@@ -341,10 +376,6 @@ function updateCallerDisplay(queue) {
 
     if (btnComplete) {
         btnComplete.disabled = dashboardQueueActionRunning || !isInProgress;
-    }
-
-    if (btnNoShow) {
-        btnNoShow.disabled = dashboardQueueActionRunning || !isCalled;
     }
 }
 
