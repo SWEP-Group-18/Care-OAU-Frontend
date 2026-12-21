@@ -24,6 +24,7 @@ let dashboardQueueActionRunning = false;
 let adminDashboardPoller = null;
 let dashboardController = null;
 let isDashboardActive = false;
+let showAllPendingRequests = false;
 
 export function initializeAdminDashboard() {
     if (!Navigation.requireAuth('admin')) return;
@@ -502,12 +503,46 @@ function setupCallerControls() {
 }
 
 function setupDashboardActions() {
-  window.quickApproveRequest = quickApproveRequest;
-  window.quickRejectRequest = quickRejectRequest;
+    const signal = dashboardController.signal;
 
-  window.addEventListener('storage', handleDashboardStorage, {
-    signal: dashboardController.signal
-  });
+    const pendingList = document.getElementById('dashboard-requests-list');
+    const toggleButton = document.getElementById('toggle-pending-requests');
+
+    window.quickApproveRequest = quickApproveRequest;
+    window.quickRejectRequest = quickRejectRequest;
+
+    // Handle request actions through event delegation.
+    if (pendingList) {
+        pendingList.addEventListener('click', event => {
+            const button = event.target.closest('[data-action]');
+
+            if (!button) return;
+
+            const publicId = button.dataset.publicId;
+
+            if (!publicId) return;
+
+            if (button.dataset.action === 'approve') {
+                quickApproveRequest(publicId);
+            }
+
+            if (button.dataset.action === 'reject') {
+                quickRejectRequest(publicId);
+            }
+        }, { signal });
+    }
+
+    // Expand or collapse pending requests.
+    if (toggleButton) {
+        toggleButton.addEventListener('click', () => {
+            showAllPendingRequests = !showAllPendingRequests;
+            refreshDashboardData();
+        }, { signal });
+    }
+
+    window.addEventListener('storage', handleDashboardStorage, {
+        signal
+    });
 }
 
 async function runDashboardQueueAction(action, successMessage) {
@@ -572,93 +607,232 @@ function handleDashboardStorage(event) {
   }
 }
 
-function quickApproveRequest(id) {
-  if (!isDashboardActive) return;
+function quickApproveRequest(publicId) {
+    if (!isDashboardActive || !publicId) return;
 
-  Modal.confirm({
-    title: 'Approve Appointment Request',
-    message: 'Are you sure you want to approve this appointment request?',
-    confirmText: 'Approve Request',
-    confirmClass: 'btn-success',
-    onConfirm: async () => {
-      await AppointmentService.approveAppointment(id);
+    Modal.confirm({
+        title: 'Approve Appointment Request',
+        message: 'Are you sure you want to approve this appointment request?',
+        confirmText: 'Approve Request',
+        confirmClass: 'btn-success',
+        onConfirm: async () => {
+            try {
+                await AppointmentService.approveAppointment(publicId);
 
-      if (!isDashboardActive) return;
+                if (!isDashboardActive) return;
 
-      Toast.success('Appointment request approved! Ready for patient check-in.');
-      refreshDashboardData();
-    }
-  });
+                Toast.success(
+                    'Appointment request approved! Ready for patient check-in.'
+                );
+
+                await refreshDashboardData();
+
+            } catch (err) {
+                console.error('[AdminDashboard] Approval failed:', err);
+
+                Toast.error(
+                    err.message || 'Unable to approve appointment request.'
+                );
+            }
+        }
+    });
 }
 
-function quickRejectRequest(id) {
-  if (!isDashboardActive) return;
+function quickRejectRequest(publicId) {
+    if (!isDashboardActive || !publicId) return;
 
-  Modal.confirm({
-    title: 'Reject Appointment Request',
-    message: '<label class="form-label" for="rejection-reason">Reason for rejection</label><textarea id="rejection-reason" class="form-control" rows="3"></textarea>',
-    confirmText: 'Reject Request',
-    confirmClass: 'btn-danger',
-    onConfirm: async () => {
-      const reason = document.getElementById('rejection-reason').value.trim();
+    Modal.confirm({
+        title: 'Reject Appointment Request',
+        message: '<label class="form-label" for="rejection-reason">Reason for rejection</label><textarea id="rejection-reason" class="form-control" rows="3"></textarea>',
+        confirmText: 'Reject Request',
+        confirmClass: 'btn-danger',
+        onConfirm: async () => {
+            const reason = document.getElementById('rejection-reason')?.value.trim();
 
-      if (!reason) {
-        Toast.warning('Please enter a reason.');
-        return false;
-      }
+            if (!reason) {
+                Toast.warning('Please enter a reason.');
+                return false;
+            }
 
-      await AppointmentService.rejectAppointment(id, reason);
+            try {
+                await AppointmentService.rejectAppointment(publicId, reason);
 
-      if (!isDashboardActive) return;
+                if (!isDashboardActive) return;
 
-      Toast.warning('Appointment request rejected.');
-      refreshDashboardData();
-    }
-  });
+                Toast.warning('Appointment request rejected.');
+
+                await refreshDashboardData();
+
+            } catch (err) {
+                console.error('[AdminDashboard] Rejection failed:', err);
+
+                Toast.error(
+                    err.message || 'Unable to reject appointment request.'
+                );
+
+                return false;
+            }
+        }
+    });
 }
 
 function renderPendingTable(appointments) {
-  const tbody = document.getElementById('dashboard-requests-tbody');
-  if (!tbody) return;
+    const container = document.getElementById('dashboard-requests-list');
+    const countElement = document.getElementById('pending-requests-count');
+    const subtitle = document.getElementById('pending-requests-subtitle');
+    const footer = document.getElementById('pending-requests-footer');
+    const toggleButton = document.getElementById('toggle-pending-requests');
 
-  const pendingList = appointments.filter(a => a.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING);
+    if (!container) return;
 
-  if (pendingList.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="3" style="text-align: center; padding: var(--space-6);">
-          <p class="text-xs text-muted">No pending triage requests at this moment.</p>
-        </td>
-      </tr>
-    `;
-    return;
-  }
+    const pendingList = appointments
+        .filter(appointment =>
+            appointment.status === APP_CONFIG.APPOINTMENT_STATUS.PENDING
+        )
+        .sort((a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
 
-  tbody.innerHTML = pendingList.slice(0, 5).map(apt => `
-    <tr>
-      <td>
-        <div class="text-sm text-bold text-navy">${Utils.escapeHtml(apt.studentName)}</div>
-        <div class="text-xs text-muted">${Utils.escapeHtml(apt.matricNo)}</div>
-      </td>
-      <td>
-        <div class="text-xs text-teal text-semibold">${Utils.escapeHtml(apt.serviceName)}</div>
-        <div class="text-xs text-secondary">${Utils.formatDate(apt.appointmentDate)}  -  ${apt.timeSlot}</div>
-      </td>
-      <td style="text-align: right;">
-        <div style="display: inline-flex; gap: 6px; align-items: center;">
-          <button type="button" class="btn btn-approve btn-sm" onclick="window.quickApproveRequest('${apt.id}')" title="Approve patient appointment">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            Approve
-          </button>
-          <button type="button" class="btn btn-outline-danger btn-sm" onclick="window.quickRejectRequest('${apt.id}')">
-            Reject
-          </button>
-        </div>
-      </td>
-    </tr>
-  `).join('');
+    const totalRequests = pendingList.length;
+    const visibleCount = showAllPendingRequests
+        ? totalRequests
+        : Math.min(3, totalRequests);
+
+    const visibleRequests = pendingList.slice(0, visibleCount);
+
+    if (countElement) {
+        countElement.textContent = totalRequests;
+    }
+
+    if (subtitle) {
+        subtitle.textContent = totalRequests
+            ? `Showing ${visibleCount} of ${totalRequests} oldest requests first`
+            : 'All caught up';
+    }
+
+    if (footer) {
+        footer.hidden = totalRequests <= 3;
+    }
+
+    if (toggleButton) {
+        toggleButton.textContent = showAllPendingRequests
+            ? 'Show fewer'
+            : `View all ${totalRequests} requests`;
+    }
+
+    if (totalRequests === 0) {
+        container.innerHTML = `
+            <div class="pending-requests-empty">
+                <p>All caught up</p>
+                <span>There are no pending appointment requests.</span>
+            </div>
+        `;
+
+        return;
+    }
+
+    container.innerHTML = visibleRequests.map(apt => {
+        const studentName = apt.studentName || 'Student';
+        const matricNo = apt.matricNo || 'Not available';
+
+        const serviceName =
+            apt.service?.name ||
+            apt.serviceName ||
+            'Consultation';
+
+        const appointmentDate = apt.date || apt.appointmentDate;
+        const appointmentTime = apt.startTime || '';
+
+        const formattedDate = formatPendingRequestDate(
+            appointmentDate,
+            appointmentTime
+        );
+
+        const publicId = Utils.escapeHtml(apt.publicId || '');
+
+        const initials = studentName
+            .trim()
+            .split(/\s+/)
+            .slice(0, 2)
+            .map(part => part.charAt(0))
+            .join('')
+            .toUpperCase();
+
+        return `
+            <article class="pending-request-item">
+
+                <div class="pending-request-student">
+                    <div class="pending-request-avatar">
+                        ${Utils.escapeHtml(initials)}
+                    </div>
+
+                    <div class="pending-request-details">
+                        <div class="pending-request-name">
+                            ${Utils.escapeHtml(studentName)}
+                        </div>
+
+                        <div class="pending-request-matric">
+                            ${Utils.escapeHtml(matricNo)}
+                        </div>
+
+                        <div class="pending-request-meta">
+                            <span class="pending-request-service">
+                                ${Utils.escapeHtml(serviceName)}
+                            </span>
+
+                            <span class="pending-request-date">
+                                ${Utils.escapeHtml(formattedDate)}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pending-request-actions">
+                    <button
+                        type="button"
+                        class="pending-approve-btn"
+                        data-action="approve"
+                        data-public-id="${publicId}"
+                    >
+                        Approve
+                    </button>
+
+                    <button
+                        type="button"
+                        class="pending-reject-btn"
+                        data-action="reject"
+                        data-public-id="${publicId}"
+                        aria-label="Reject appointment request from ${Utils.escapeHtml(studentName)}"
+                        title="Reject request"
+                    >
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+
+            </article>
+        `;
+    }).join('');
+}
+
+function formatPendingRequestDate(date, time) {
+    if (!date) return 'Date unavailable';
+
+    const dateTime = new Date(
+        `${date}T${time || '00:00:00'}`
+    );
+
+    if (Number.isNaN(dateTime.getTime())) {
+        return 'Date unavailable';
+    }
+
+    return new Intl.DateTimeFormat('en-GB', {
+        weekday: 'short',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+    }).format(dateTime).replace(',', ' ·');
 }
 
 function renderDoctorWorkloads(doctors) {
