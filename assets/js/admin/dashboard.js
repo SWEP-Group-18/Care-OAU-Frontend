@@ -14,6 +14,7 @@ import { Toast } from '../components/toast.js';
 import { Modal } from '../components/modal.js';
 import { Utils } from '../core/utils.js';
 import { INITIAL_APPOINTMENTS, INITIAL_QUEUE, INITIAL_SERVICES } from '../data/mock-data.js';
+import {attendanceStatus, statusTone} from '../services/doctor-status.js';
 import { SyncManager } from '../core/sync-manager.js';
 import { socket } from '../core/socket.js';
 
@@ -1442,47 +1443,223 @@ function formatPendingRequestDate(date, time) {
 }
 
 
-function renderDoctorWorkloads(doctors) {
-  const container = document.getElementById('dashboard-doctor-workloads');
-  if (!container) return;
 
-  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const todayName = dayNames[new Date().getDay()];
+/* =========================================
+   PHYSICIAN DUTY WORKLOADS
+========================================= */
 
-  const doctorsToday = doctors.filter(d => (d.workingDays || []).includes(todayName));
 
-  if (doctorsToday.length === 0) {
-    container.innerHTML = `
-      <div class="empty-state" style="padding: var(--space-6) 0;">
-        <p class="text-xs text-muted">No doctors rostered for duty today (${todayName}).</p>
-      </div>
-    `;
-    return;
-  }
+function getDoctorWorkload(doc) {
+    const booked = Math.max(
+        0,
+        Number(doc.dailyCapacity?.booked) || 0
+    );
 
-  container.innerHTML = `
-    <div style="display: flex; flex-direction: column; gap: var(--space-3);">
-      ${doctorsToday.map(doc => {
-        const isFull = (doc.currentLoad || 0) >= (doc.dailyCapacity || 25);
-        const capacityPct = Math.min(100, Math.round(((doc.currentLoad || 0) / (doc.dailyCapacity || 25)) * 100));
+    const capacity = Math.max(
+        0,
+        Number(doc.dailyCapacity?.total) || 0
+    );
 
-        return `
-          <div style="padding: 10px; border: 1px solid var(--color-divider); border-radius: var(--radius-md); background: ${isFull ? '#FFFBEB' : 'transparent'};">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-              <div>
-                <span class="text-sm text-bold text-navy">${Utils.escapeHtml(doc.name)}</span>
-                <span class="text-xs text-muted"> (${Utils.escapeHtml(doc.specialization)})</span>
-              </div>
-              <span class="badge ${isFull ? 'badge-danger' : 'badge-mint'}" style="font-size: 11px;">
-                ${doc.currentLoad || 0} / ${doc.dailyCapacity} Booked
-              </span>
-            </div>
-            <div class="capacity-bar" style="margin-top: 6px;">
-              <div class="capacity-fill ${isFull ? 'full' : (capacityPct >= 75 ? 'high' : '')}" style="width: ${capacityPct}%;"></div>
-            </div>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
+    const remaining = Math.max(
+        0,
+        Number(doc.dailyCapacity?.remaining) || 0
+    );
+
+    const percentage = capacity > 0
+        ? Math.min(100, Math.round((booked / capacity) * 100))
+        : 0;
+
+    const status = attendanceStatus(doc);
+
+    return {
+        booked,
+        capacity,
+        remaining,
+        percentage,
+        status,
+        statusClass: `is-${statusTone(status)}`,
+        progressClass: percentage >= 100
+            ? 'is-full'
+            : percentage >= 75
+                ? 'is-high'
+                : ''
+            };
+        }
+
+
+
+function getDoctorInitials(name) {
+    const cleanName = String(name || '')
+        .replace(/^Dr\.?\s*/i, '')
+        .trim();
+
+    const parts = cleanName.split(/\s+/).filter(Boolean);
+
+    if (parts.length === 0) return 'DR';
+
+    if (parts.length === 1) {
+        return parts[0].slice(0, 2).toUpperCase();
+    }
+
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
+
+function renderDoctorWorkloads(doctors) {
+    const container = document.getElementById('dashboard-doctor-workloads');
+    const summary = document.getElementById('dashboard-workload-summary');
+
+    if (!container) return;
+
+    const dayNames = [
+        'Sunday',
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday'
+    ];
+
+    const todayName = dayNames[new Date().getDay()];
+
+    const doctorsToday = doctors.filter(doc =>
+        (doc.workingDays || []).includes(todayName)
+    );
+
+    if (doctorsToday.length === 0) {
+        if (summary) summary.textContent = '';
+
+        container.innerHTML = `
+            <div class="dashboard-workload-empty">
+                No doctors are on duty today.
+            </div>
+        `;
+
+        return;
+    }
+
+    const workloads = doctorsToday.map(doc => ({
+        doc,
+        workload: getDoctorWorkload(doc)
+    }));
+
+    const busyCount = workloads.filter(
+        item => item.workload.status === 'Busy'
+    ).length;
+
+    const fullCount = workloads.filter(
+        item => item.workload.status === 'Full'
+    ).length;
+
+    const summaryParts = [
+        `${workloads.length} ${workloads.length === 1 ? 'doctor' : 'doctors'} scheduled today`
+    ];
+
+    if (busyCount > 0) {
+        summaryParts.push(`${busyCount} busy`);
+    }
+
+    if (fullCount > 0) {
+        summaryParts.push(`${fullCount} full`);
+    }
+
+    if (summary) {
+        summary.textContent = summaryParts.join(' · ');
+    }
+
+    container.innerHTML = `
+        <div class="dashboard-workload-grid">
+            ${workloads.map(({ doc, workload }) => {
+                const name = Utils.escapeHtml(doc.name || 'Unnamed Doctor');
+                const service = Utils.escapeHtml(
+                    doc.serviceName || doc.specialization || 'General Medical Consultation'
+                );
+
+                const initials = Utils.escapeHtml(
+                    getDoctorInitials(doc.name)
+                );
+
+                const safeTitle = Utils.escapeHtml(doc.name || 'Unnamed Doctor');
+                const safeServiceTitle = Utils.escapeHtml(
+                    doc.serviceName || doc.specialization || 'General Medical Consultation'
+                );
+
+                const remainingText = workload.remaining === 0
+                    ? 'No slots left'
+                    : `${workload.remaining} ${workload.remaining === 1 ? 'slot' : 'slots'} left`;
+
+                return `
+                    <article class="dashboard-workload-card">
+
+                        <div class="dashboard-workload-identity">
+
+                            <div
+                                class="dashboard-workload-avatar"
+                                role="img"
+                                aria-label="${name} initials"
+                            >
+                                ${initials}
+                            </div>
+
+                            <div class="dashboard-workload-doctor-info">
+                                <span
+                                    class="dashboard-workload-doctor-name"
+                                    title="${safeTitle}"
+                                >
+                                    ${name}
+                                </span>
+
+                                <span
+                                    class="dashboard-workload-service"
+                                    title="${safeServiceTitle}"
+                                >
+                                    ${service}
+                                </span>
+                            </div>
+
+                            <span class="dashboard-workload-status ${workload.statusClass}">
+                                ${workload.status}
+                            </span>
+
+                        </div>
+
+                        <div
+                            class="dashboard-workload-progress"
+                            role="img"
+                            aria-label="${workload.percentage} percent booked"
+                        >
+                            <span
+                                class="dashboard-workload-progress-fill ${workload.progressClass}"
+                                data-width="${workload.percentage}%"
+                            ></span>
+                        </div>
+
+                        <div class="dashboard-workload-meta">
+                            <span>
+                                <strong class="dashboard-workload-booked">
+                                    ${workload.booked}
+                                </strong>
+                                of ${workload.capacity} booked
+                            </span>
+
+                            <span class="dashboard-workload-remaining">
+                                ${remainingText}
+                            </span>
+                        </div>
+
+                    </article>
+                `;
+            }).join('')}
+        </div>
+    `;
+
+    // Animate progress bars after the cards have been rendered.
+    requestAnimationFrame(() => {
+        container
+            .querySelectorAll('.dashboard-workload-progress-fill')
+            .forEach(bar => {
+                bar.style.width = bar.dataset.width;
+            });
+    });
+}
+

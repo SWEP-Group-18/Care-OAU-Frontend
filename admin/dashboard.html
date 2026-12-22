@@ -425,19 +425,25 @@
 
 
 
+
 <!-- PHYSICIAN DUTY WORKLOADS -->
-<div class="card">
-    <div class="card-header">
-        <h3 class="h3">Physician Duty Workloads</h3>
-        <a href="doctor-management.html" class="text-xs text-teal text-semibold">
-            Doctor Schedules &rarr;
+<section class="card dashboard-workload-panel" id="dashboard-workload-panel">
+    <div class="dashboard-workload-header">
+        <div class="dashboard-workload-heading">
+            <h3 class="h3">Physician Duty Workloads</h3>
+            <p class="dashboard-workload-summary" id="dashboard-workload-summary"></p>
+        </div>
+
+        <a href="doctor-management.html" class="dashboard-workload-link">
+            Doctor Schedules <span aria-hidden="true">→</span>
         </a>
     </div>
 
-    <div class="card-body" id="dashboard-doctor-workloads">
+    <div class="dashboard-workload-body" id="dashboard-doctor-workloads">
         <!-- Rendered dynamically by dashboard.js -->
     </div>
-</div>
+</section>
+
 
       <section class="staff-quick-actions"><div><h3>Quick actions</h3><p>Common tasks for the current shift.</p></div><a href="appointments.html"><strong>Find appointment</strong><span>Search and check in →</span></a><a href="queue-management.html"><strong>Manage queue</strong><span>Call the next patient →</span></a><a href="doctor-management.html"><strong>Doctor availability</strong><span>Update working status →</span></a></section>
     </main>

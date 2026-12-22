@@ -1403,3 +1403,350 @@
     text-align: center;
     box-shadow: none;
 }
+
+
+/* =========================================
+   PHYSICIAN DUTY WORKLOADS
+========================================= */
+
+.dashboard-workload-panel {
+    --workload-navy: #102A44;
+    --workload-muted: #64748B;
+    --workload-border: #E3E8F2;
+    --workload-track: #E8EEF7;
+    --workload-card-bg: #FFFFFF;
+
+    --workload-free-bg: #DCFCE7;
+    --workload-free-text: #166534;
+    --workload-free-bar: #16A34A;
+
+    --workload-available-bg: #DDF4F0;
+    --workload-available-text: #0F766E;
+    --workload-available-bar: #14B8A6;
+
+    --workload-busy-bg: #FEF3C7;
+    --workload-busy-text: #B45309;
+    --workload-busy-bar: #F59E0B;
+
+    --workload-full-bg: #FEE2E2;
+    --workload-full-text: #B91C1C;
+    --workload-full-bar: #EF4444;
+
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--workload-border);
+    border-radius: 20px;
+    background: var(--workload-card-bg);
+    box-shadow: none;
+}
+
+/* =========================================
+   PANEL HEADER
+========================================= */
+
+.dashboard-workload-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px 16px;
+}
+
+.dashboard-workload-heading {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.dashboard-workload-heading .h3 {
+    margin: 0;
+    color: var(--workload-navy);
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.dashboard-workload-summary {
+    margin: 0;
+    color: var(--workload-muted);
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.dashboard-workload-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    color: #0F766E;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: color 0.2s ease;
+}
+
+.dashboard-workload-link:hover {
+    color: #0A5C55;
+}
+
+/* =========================================
+   WORKLOAD GRID
+========================================= */
+
+.dashboard-workload-body {
+    padding: 0 24px 24px;
+}
+
+.dashboard-workload-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 12px;
+}
+
+/* =========================================
+   DOCTOR WORKLOAD CARD
+========================================= */
+
+.dashboard-workload-card {
+    min-width: 0;
+    padding: 16px 18px 14px;
+    box-sizing: border-box;
+    border: 1px solid var(--workload-border);
+    border-radius: 16px;
+    background: var(--workload-card-bg);
+    transition: border-color 0.2s ease;
+}
+
+.dashboard-workload-card:hover {
+    border-color: #CBD5E1;
+}
+
+/* =========================================
+   DOCTOR IDENTITY
+========================================= */
+
+.dashboard-workload-identity {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.dashboard-workload-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: #E8EEF7;
+    color: #102A44;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.dashboard-workload-doctor-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.dashboard-workload-doctor-name,
+.dashboard-workload-service {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.dashboard-workload-doctor-name {
+    color: var(--workload-navy);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.dashboard-workload-service {
+    color: var(--workload-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+/* =========================================
+   DOCTOR ATTENDANCE STATUS
+========================================= */
+
+.dashboard-workload-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 5px;
+    box-shadow: none;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+/* Available */
+.dashboard-workload-status.is-success {
+    background: #DDF4F0;
+    color: #0F766E;
+}
+
+/* In Consultation */
+.dashboard-workload-status.is-in-consultation {
+    background: #EDE9FE;
+    color: #4C1D95;
+}
+
+/* On Break */
+.dashboard-workload-status.is-warning {
+    background: #FEF3C7;
+    color: #B45309;
+}
+
+/* Off Duty / On Leave */
+.dashboard-workload-status.is-neutral {
+    background: #EEF1F6;
+    color: #64748B;
+}
+
+/* =========================================
+   CAPACITY PROGRESS
+========================================= */
+
+.dashboard-workload-progress {
+    width: 100%;
+    height: 6px;
+    margin-top: 16px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--workload-track);
+}
+
+.dashboard-workload-progress-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--workload-available-bar);
+    transition: width 0.6s ease;
+}
+
+.dashboard-workload-progress-fill.is-high {
+    background: var(--workload-busy-bar);
+}
+
+.dashboard-workload-progress-fill.is-full {
+    background: var(--workload-full-bar);
+}
+/* =========================================
+   CAPACITY DETAILS
+========================================= */
+
+.dashboard-workload-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 10px;
+    color: var(--workload-muted);
+    font-size: 12px;
+}
+
+.dashboard-workload-booked {
+    color: var(--workload-navy);
+    font-weight: 700;
+}
+
+.dashboard-workload-remaining {
+    flex: 0 0 auto;
+    text-align: right;
+}
+
+/* =========================================
+   EMPTY STATE
+========================================= */
+
+.dashboard-workload-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100px;
+    color: var(--workload-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* =========================================
+   DARK MODE
+========================================= */
+
+body.dark .dashboard-workload-panel,
+body[data-theme="dark"] .dashboard-workload-panel,
+[data-theme="dark"] .dashboard-workload-panel {
+    --workload-navy: #E2E8F0;
+    --workload-muted: #94A3B8;
+    --workload-border: #334155;
+    --workload-track: #334155;
+    --workload-card-bg: #1E293B;
+
+    --workload-free-bg: #14532D;
+    --workload-free-text: #BBF7D0;
+
+    --workload-available-bg: #134E4A;
+    --workload-available-text: #99F6E4;
+
+    --workload-busy-bg: #78350F;
+    --workload-busy-text: #FDE68A;
+
+    --workload-full-bg: #7F1D1D;
+    --workload-full-text: #FECACA;
+}
+
+body.dark .dashboard-workload-avatar,
+body[data-theme="dark"] .dashboard-workload-avatar,
+[data-theme="dark"] .dashboard-workload-avatar {
+    background: #334155;
+    color: #E2E8F0;
+}
+
+/* =========================================
+   RESPONSIVE
+========================================= */
+
+@media (max-width: 640px) {
+    .dashboard-workload-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 10px;
+        padding: 18px 16px 14px;
+    }
+
+    .dashboard-workload-body {
+        padding: 0 16px 16px;
+    }
+
+    .dashboard-workload-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-workload-progress-fill {
+        transition: none;
+    }
+
+    .dashboard-workload-card,
+    .dashboard-workload-link {
+        transition: none;
+    }
+}
