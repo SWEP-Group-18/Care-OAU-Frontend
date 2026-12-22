@@ -1355,3 +1355,51 @@
         background-color 0.18s ease,
         border-color 0.18s ease;
 }
+
+/* Add spacing between pending and workload sections */
+.staff-pending-requests {
+    margin-bottom: 24px;
+}
+
+/* Hide pending section */
+.staff-pending-requests.is-hiding {
+    animation: pending-panel-exit 400ms ease forwards;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+@keyframes pending-panel-exit {
+    to {
+        opacity: 0;
+        transform: translateY(-10px);
+        max-height: 0;
+        margin-top: 0;
+        margin-bottom: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .staff-pending-requests.is-hiding {
+        animation-duration: 1ms;
+    }
+}
+
+.staff-pending-requests .staff-pending-card .appointment-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 46px;
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+    background: #e8eef7;
+    color: #102A44;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    box-shadow: none;
+}

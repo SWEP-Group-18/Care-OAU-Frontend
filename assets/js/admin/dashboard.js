@@ -28,6 +28,8 @@ let dashboardAppointments = [];
 let currentPendingRequestIndex = 0;
 let pendingRequestActionRunning = false;
 let dashboardPendingRequests = [];
+let pendingRequestExitTimer = null;
+let showPendingClearedState = false;
 
 export function initializeAdminDashboard() {
     if (!Navigation.requireAuth('admin')) return;
@@ -122,6 +124,13 @@ export function destroyAdminDashboard() {
     if (window.quickRejectRequest === quickRejectRequest) {
         delete window.quickRejectRequest;
     }
+
+    if (pendingRequestExitTimer) {
+        window.clearTimeout(pendingRequestExitTimer);
+        pendingRequestExitTimer = null;
+    }
+
+    showPendingClearedState = false;
 
     currentCallerItem = null;
     dashboardQueueActionRunning = false;
@@ -705,8 +714,15 @@ async function completePendingRequestAction(publicId, action, successMessage) {
 
     pendingRequestActionRunning = true;
 
+    const isLastPendingRequest = dashboardPendingRequests.length === 1 &&
+    dashboardPendingRequests.some(
+        apt => String(apt.publicId || apt.id) === String(publicId)
+    );
+
     try {
         await action();
+
+        showPendingClearedState = isLastPendingRequest;
 
         if (!isDashboardActive) return false;
 
@@ -1153,7 +1169,8 @@ function renderPendingTable(appointments) {
 
     if (!pendingList) return;
 
-    // Keep the currently selected request when dashboard data refreshes.
+    const pendingPanel = pendingList.closest('.staff-pending-requests');
+
     const previousPublicId = dashboardPendingRequests[currentPendingRequestIndex]
         ? String(
             dashboardPendingRequests[currentPendingRequestIndex].publicId ||
@@ -1163,8 +1180,6 @@ function renderPendingTable(appointments) {
 
     dashboardAppointments = appointments;
 
-    // Only pending appointment requests appear on the dashboard.
-    // Sort by scheduled date and time, oldest first.
     dashboardPendingRequests = appointments
         .filter(apt =>
             ['pending', 'pending_approval'].includes(
@@ -1187,33 +1202,75 @@ function renderPendingTable(appointments) {
         pendingCount.textContent = total;
     }
 
-    if (pendingSubtitle) {
-        pendingSubtitle.textContent =
-            'Review one request at a time. Approving moves you to the next.';
-    }
-
     if (footerLink) {
         footerLink.href = 'appointments.html?status=pending';
     }
 
+    // Hide the section immediately if there are no requests on initial load.
     if (!total) {
         currentPendingRequestIndex = 0;
 
+        if (!showPendingClearedState) {
+            if (pendingPanel) pendingPanel.hidden = true;
+            return;
+        }
+
+        // Show a brief confirmation after the last request is handled.
+        showPendingClearedState = false;
+
+        if (pendingPanel) {
+            pendingPanel.hidden = false;
+            pendingPanel.classList.remove('is-hiding');
+        }
+
+        if (pendingSubtitle) {
+            pendingSubtitle.textContent =
+                'Your appointment review queue is clear.';
+        }
+
         pendingList.innerHTML = `
             <div class="staff-pending-empty">
-                <strong>All caught up</strong>
-                <span>No requests are waiting for triage.</span>
+                <strong>You're all caught up!</strong>
+                <span>No appointment requests are pending.</span>
             </div>
         `;
 
         if (pendingStepper) pendingStepper.hidden = true;
-        if (pendingFooter) pendingFooter.hidden = false;
+        if (pendingFooter) pendingFooter.hidden = true;
 
-        if (footerLink) {
-            footerLink.textContent = 'Open Appointments page →';
-        }
+        // Allow the admin to see the confirmation before removing the section.
+        pendingRequestExitTimer = window.setTimeout(() => {
+            if (!isDashboardActive || !pendingPanel) return;
+
+            pendingPanel.classList.add('is-hiding');
+
+            pendingRequestExitTimer = window.setTimeout(() => {
+                pendingPanel.hidden = true;
+                pendingPanel.classList.remove('is-hiding');
+                pendingRequestExitTimer = null;
+            }, 400);
+
+        }, 3000);
 
         return;
+    }
+
+    // Requests are available again. Cancel any pending exit animation.
+    if (pendingRequestExitTimer) {
+        window.clearTimeout(pendingRequestExitTimer);
+        pendingRequestExitTimer = null;
+    }
+
+    showPendingClearedState = false;
+
+    if (pendingPanel) {
+        pendingPanel.hidden = false;
+        pendingPanel.classList.remove('is-hiding');
+    }
+
+    if (pendingSubtitle) {
+        pendingSubtitle.textContent =
+            'Review incoming appointment requests and take action when needed.';
     }
 
     let animateNextRequest = false;
@@ -1226,8 +1283,6 @@ function renderPendingTable(appointments) {
         if (preservedIndex >= 0) {
             currentPendingRequestIndex = preservedIndex;
         } else {
-            // The selected request was approved or rejected.
-            // Show the next request at the same position.
             animateNextRequest = true;
 
             currentPendingRequestIndex = Math.min(
@@ -1247,7 +1302,7 @@ function renderPendingTable(appointments) {
 
     if (footerLink) {
         footerLink.textContent =
-            `View all ${total} requests → `;
+            `View all ${total} ${total === 1 ? 'request' : 'requests'} →`;
     }
 
     renderPendingRequestAt(currentPendingRequestIndex, animateNextRequest);

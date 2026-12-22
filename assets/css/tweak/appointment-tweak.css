@@ -183,14 +183,18 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
-    width: 37px;
-    height: 37px;
-    border-radius: 50%;
-    background: #EAF0F6;
-    color: var(--navy);
-    font-size: 12px;
+    flex: 0 0 46px;
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    padding: 0;
+    border-radius: 12px;
+    background: #E8EEF7;
+    color: #102A44;
+    font-size: 14px;
     font-weight: 700;
+    text-align: center;
+    box-shadow: none;
 }
 
 .appointment-student-info {
