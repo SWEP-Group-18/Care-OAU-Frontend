@@ -1171,6 +1171,16 @@ function renderPendingTable(appointments) {
     if (!pendingList) return;
 
     const pendingPanel = pendingList.closest('.staff-pending-requests');
+    const pendingHeader = pendingPanel?.querySelector('.staff-pending-header');
+
+    // Move the existing View All link into the header.
+    if (
+        footerLink &&
+        pendingHeader &&
+        footerLink.parentElement !== pendingHeader
+    ) {
+        pendingHeader.appendChild(footerLink);
+    }
 
     const previousPublicId = dashboardPendingRequests[currentPendingRequestIndex]
         ? String(
@@ -1228,6 +1238,8 @@ function renderPendingTable(appointments) {
             pendingSubtitle.textContent =
                 'Your appointment review queue is clear.';
         }
+
+        if (footerLink) footerLink.hidden = true;
 
         pendingList.innerHTML = `
             <div class="staff-pending-empty">
@@ -1302,8 +1314,9 @@ function renderPendingTable(appointments) {
     if (pendingFooter) pendingFooter.hidden = false;
 
     if (footerLink) {
+        footerLink.hidden = false;
         footerLink.textContent =
-            `View all ${total} ${total === 1 ? 'request' : 'requests'} →`;
+            `View all ${total === 1 ? 'request' : 'requests'}`;
     }
 
     renderPendingRequestAt(currentPendingRequestIndex, animateNextRequest);
@@ -1468,6 +1481,8 @@ function getDoctorWorkload(doc) {
     const percentage = capacity > 0
         ? Math.min(100, Math.round((booked / capacity) * 100))
         : 0;
+    
+    const percentageText = `${percentage}%`;
 
     const status = attendanceStatus(doc);
 
@@ -1476,6 +1491,7 @@ function getDoctorWorkload(doc) {
         capacity,
         remaining,
         percentage,
+        percentageText,
         status,
         statusClass: `is-${statusTone(status)}`,
         progressClass: percentage >= 100
@@ -1584,10 +1600,6 @@ function renderDoctorWorkloads(doctors) {
                     doc.serviceName || doc.specialization || 'General Medical Consultation'
                 );
 
-                const remainingText = workload.remaining === 0
-                    ? 'No slots left'
-                    : `${workload.remaining} ${workload.remaining === 1 ? 'slot' : 'slots'} left`;
-
                 return `
                     <article class="dashboard-workload-card">
 
@@ -1636,14 +1648,11 @@ function renderDoctorWorkloads(doctors) {
 
                         <div class="dashboard-workload-meta">
                             <span>
-                                <strong class="dashboard-workload-booked">
-                                    ${workload.booked}
-                                </strong>
+                                <strong class="dashboard-workload-booked">${workload.booked}</strong>
                                 of ${workload.capacity} booked
                             </span>
-
-                            <span class="dashboard-workload-remaining">
-                                ${remainingText}
+                            <span class="dashboard-workload-percentage">
+                                ${workload.percentageText}
                             </span>
                         </div>
 
