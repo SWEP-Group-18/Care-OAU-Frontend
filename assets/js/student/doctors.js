@@ -81,8 +81,7 @@ function doctorState(doctor) {
 
   const remaining = Number(doctor.bookableSlots?.remaining ?? 0);
 
-  const isAvailable = remaining > 0 &&
-    !['off_duty', 'on_leave'].includes(doctorStatus);
+  const isAvailable = remaining > 0 && doctorStatus !== 'on_leave';
 
   if (!isAvailable && !['off_duty', 'on_leave'].includes(doctorStatus)) {
     status.label = 'Fully Booked';
