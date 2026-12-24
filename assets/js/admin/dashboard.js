@@ -23,7 +23,6 @@ let currentCallerItem = null;
 let dashboardRefreshPromise = null;
 let dashboardRefreshRequested = false;
 let dashboardQueueActionRunning = false;
-let adminDashboardPoller = null;
 let dashboardController = null;
 let isDashboardActive = false;
 let dashboardAppointments = [];
@@ -32,6 +31,13 @@ let pendingRequestActionRunning = false;
 let dashboardPendingRequests = [];
 let pendingRequestExitTimer = null;
 let showPendingClearedState = false;
+
+
+function handleDashboardChange() {
+    if (!isDashboardActive) return;
+
+    refreshDashboardData();
+}
 
 export function initializeAdminDashboard() {
     if (!Navigation.requireAuth('admin')) return;
@@ -84,23 +90,11 @@ export function initializeAdminDashboard() {
     setupCallerControls();
     setupDashboardActions();
 
-    // Listen for backend queue changes.
-    socket.off('queue:created', handleDashboardQueueChange);
-    socket.off('queue:updated', handleDashboardQueueChange);
-
-    socket.on('queue:created', handleDashboardQueueChange);
-    socket.on('queue:updated', handleDashboardQueueChange);
+    // Listen for backend dashboard updates.
+    socket.off('dashboard:updated', handleDashboardChange);
+    socket.on('dashboard:updated', handleDashboardChange);
 
     refreshDashboardData();
-
-    adminDashboardPoller = SyncManager.createPoller({
-        name: 'admin-dashboard-sync',
-        interval: 10000,
-        fetchFn: refreshDashboardData,
-        immediate: false
-    });
-
-    adminDashboardPoller.start();
 }
 
 export function destroyAdminDashboard() {
@@ -111,13 +105,8 @@ export function destroyAdminDashboard() {
     dashboardController?.abort();
     dashboardController = null;
 
-    socket.off('queue:created', handleDashboardQueueChange);
-    socket.off('queue:updated', handleDashboardQueueChange);
-
-    if (adminDashboardPoller) {
-        adminDashboardPoller.stop();
-        adminDashboardPoller = null;
-    }
+    // Remove dashboard socket listener.
+    socket.off('dashboard:updated', handleDashboardChange);
 
     if (window.quickApproveRequest === quickApproveRequest) {
         delete window.quickApproveRequest;
@@ -140,12 +129,6 @@ export function destroyAdminDashboard() {
     dashboardPendingRequests = [];
     currentPendingRequestIndex = 0;
     pendingRequestActionRunning = false;
-}
-
-function handleDashboardQueueChange() {
-    if (!isDashboardActive) return;
-
-    refreshDashboardData();
 }
 
 function updateStatCardState(cardId, value, needsAttention = false) {
@@ -780,9 +763,11 @@ function quickApproveRequest(publicId) {
         apt => String(apt.publicId || apt.id) === String(publicId)
     );
 
-    const studentName = appointment?.studentName
-        ? decodePendingValue(appointment.studentName)
-        : 'Student';
+    const studentName = appointment?.student?.name
+        ? decodePendingValue(appointment.student.name)
+        : appointment?.studentName
+            ? decodePendingValue(appointment.studentName)
+            : 'Student';
 
     Modal.confirm({
         title: 'Approve Appointment Request',
@@ -807,9 +792,11 @@ function quickRejectRequest(publicId) {
         apt => String(apt.publicId || apt.id) === String(publicId)
     );
 
-    const studentName = appointment?.studentName
-        ? decodePendingValue(appointment.studentName)
-        : 'Student';
+    const studentName = appointment?.student?.name
+        ? decodePendingValue(appointment.student.name)
+        : appointment?.studentName
+            ? decodePendingValue(appointment.studentName)
+            : 'Student';
 
     Modal.confirm({
         title: 'Reject Appointment Request',
@@ -850,23 +837,27 @@ function quickViewPendingRequest(publicId) {
     }
 
     const studentName = decodePendingValue(
-        appointment.studentName || 'Unknown Student'
+        appointment.student?.name || appointment.studentName || 'Unknown Student'
     );
 
     const matricNo = decodePendingValue(
-        appointment.matricNo || 'Not available'
+        appointment.student?.matricNumber || appointment.matricNo || 'Not available'
     );
 
     const serviceName = decodePendingValue(
-        appointment.serviceName || 'General Consultation'
+        typeof appointment.service === 'string'
+            ? appointment.service
+            : appointment.service?.name || appointment.serviceName || 'General Consultation'
     );
 
     const doctorName = decodePendingValue(
-        appointment.doctorName || 'Medical Officer'
+        typeof appointment.doctor === 'string'
+            ? appointment.doctor
+            : appointment.doctor?.name || appointment.doctorName || 'Medical Officer'
     );
 
     const timeSlot = decodePendingValue(
-        appointment.timeSlot || '--'
+        appointment.startTime || appointment.timeSlot || '--'
     );
 
     const reason = decodePendingValue(
@@ -1012,24 +1003,32 @@ function renderPendingAppointmentCard(apt) {
     const id = escape(apt.publicId || apt.id);
 
     const studentName = decodePendingValue(
-        apt.studentName || 'Unknown Student'
+        apt.student?.name || apt.studentName || 'Unknown Student'
     );
 
     const matricNo = decodePendingValue(
-        apt.matricNo || 'No matric number'
+        apt.student?.matricNumber || apt.matricNo || 'No matric number'
     );
 
     const serviceName = decodePendingValue(
-        apt.serviceName || 'General Consultation'
+        typeof apt.service === 'string'
+            ? apt.service
+            : apt.service?.name || apt.serviceName || 'General Consultation'
     );
 
     const doctorName = decodePendingValue(
-        apt.doctorName || 'Medical Officer'
+        typeof apt.doctor === 'string'
+            ? apt.doctor
+            : apt.doctor?.name || apt.doctorName || 'Medical Officer'
     );
 
-    const timeSlot = decodePendingValue(
-        apt.timeSlot || '--'
-    );
+    const [hours, minutes] = String(apt.startTime || apt.timeSlot || '')
+        .split(':')
+        .map(Number);
+
+    const timeSlot = Number.isFinite(hours) && Number.isFinite(minutes)
+        ? `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`
+    : '--';
 
     const reason = decodePendingValue(apt.reason || '');
 
@@ -1531,11 +1530,10 @@ function getDoctorInitials(name) {
 
     if (parts.length === 0) return 'DR';
 
-    if (parts.length === 1) {
-        return parts[0].slice(0, 2).toUpperCase();
-    }
-
-    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+    return parts
+        .slice(0, 2)
+        .map(part => part.charAt(0).toUpperCase())
+        .join('');
 }
 
 function renderDoctorWorkloads(doctors) {
