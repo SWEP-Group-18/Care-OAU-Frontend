@@ -17,6 +17,7 @@ import { INITIAL_APPOINTMENTS, INITIAL_QUEUE, INITIAL_SERVICES } from '../data/m
 import {attendanceStatus, statusTone} from '../services/doctor-status.js';
 import { SyncManager } from '../core/sync-manager.js';
 import { socket } from '../core/socket.js';
+import { DashboardService } from '../services/dashboard-service.js';
 
 let currentCallerItem = null;
 let dashboardRefreshPromise = null;
@@ -141,9 +142,8 @@ export function destroyAdminDashboard() {
     pendingRequestActionRunning = false;
 }
 
-function handleDashboardQueueChange(data) {
+function handleDashboardQueueChange() {
     if (!isDashboardActive) return;
-    if (!data?.queue) return;
 
     refreshDashboardData();
 }
@@ -175,34 +175,42 @@ async function refreshDashboardData() {
             dashboardRefreshRequested = false;
 
             try {
-                const [appointments, queue, doctors] = await Promise.all([
-                    AppointmentService.getAllAppointments(),
-                    QueueService.getQueue(),
-                    DoctorService.getAllDoctors()
-                ]);
+                const dashboard = await DashboardService.getAdminDashboard();
 
                 if (!isDashboardActive) return;
 
-                // 1. Calculate Metrics
-                const pendingRequests = appointments.filter(a =>
-                    ['pending', 'pending_approval'].includes(
-                        String(a.status || '').toLowerCase()
-                    )
-                ).length;
+                if (!dashboard) {
+                    throw new Error('Dashboard data is unavailable.');
+                }
 
-                const approvedToday = appointments.filter(
-                    a =>
-                        a.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED &&
-                        a.appointmentDate === Utils.getTodayDateString()
-                ).length;
+                const overview = dashboard.overview || {};
 
-                const waitingPatients = queue.filter(
-                    q => q.status === APP_CONFIG.QUEUE_STATUS.WAITING
-                ).length;
+                const appointments = Array.isArray(dashboard.appointments)
+                    ? dashboard.appointments
+                    : [];
 
-                const completedVisits = queue.filter(
-                    q => q.status === APP_CONFIG.QUEUE_STATUS.COMPLETED
-                ).length;
+                const doctors = Array.isArray(dashboard.doctors)
+                    ? dashboard.doctors
+                    : [];
+
+                const activePatient = dashboard.activePatient;
+
+                // 1. Update Metrics
+                const pendingRequests = Number(
+                    overview.pendingRequests
+                ) || 0;
+
+                const approvedToday = Number(
+                    overview.approvedToday
+                ) || 0;
+
+                const waitingPatients = Number(
+                    overview.waitingPatients
+                ) || 0;
+
+                const completedVisits = Number(
+                    overview.completedToday
+                ) || 0;
 
                 const elPending = document.getElementById('stat-pending-requests');
                 const elApproved = document.getElementById('stat-approved-today');
@@ -219,10 +227,22 @@ async function refreshDashboardData() {
                 updateStatCardState('stat-card-waiting', waitingPatients);
                 updateStatCardState('stat-card-completed', completedVisits);
 
-                // 2. Update Caller Console
+                // 2. Adapt the active patient for the existing caller console.
+                const queue = activePatient
+                    ? [{
+                        publicId: activePatient.publicId,
+                        queueNumber: activePatient.queueNumber,
+                        studentName: activePatient.student?.name,
+                        matricNo: activePatient.student?.matricNumber,
+                        room: activePatient.assignedClinic?.consultingRoom,
+                        serviceName: activePatient.assignedClinic?.name,
+                        status: activePatient.status
+                    }]
+                    : [];
+
                 updateCallerDisplay(queue);
 
-                // 3. Render Pending Requests Table
+                // 3. Render Pending Requests
                 renderPendingTable(appointments);
 
                 // 4. Render Doctor Workloads
@@ -231,7 +251,11 @@ async function refreshDashboardData() {
             } catch (err) {
                 if (!isDashboardActive) return;
 
-                console.error('[AdminDashboard] Failed to refresh dashboard:', err);
+                console.error(
+                    '[AdminDashboard] Failed to refresh dashboard:',
+                    err
+                );
+
                 Toast.error('Unable to refresh dashboard data.');
             }
         }
@@ -316,8 +340,10 @@ function updateCallerDisplay(queue) {
     const matricNo =
         patient.matricNo || 'Not available';
 
-    const queueNumber =
-        patient.queueNumber || '---';
+    const queueNumber = patient.queueNumber !== undefined &&
+        patient.queueNumber !== null
+            ? `Q-${String(patient.queueNumber).replace(/^Q-/i, '').padStart(3, '0')}`
+            : '---';
 
     const room =
         patient.room || patient.consultingRoom || 'Consulting Room';
@@ -606,7 +632,6 @@ function setupDashboardActions() {
         });
     }, { signal });
 
-    window.addEventListener('storage', handleDashboardStorage, { signal });
 }
 
 async function runDashboardQueueAction(action, successMessage) {
@@ -664,13 +689,6 @@ function normalizedDashboardQueueStatus(status) {
         .toLowerCase()
         .replace(/[\s-]+/g, '_');
 }
-
-function handleDashboardStorage(event) {
-  if (event.key?.startsWith('care_oau_')) {
-    refreshDashboardData();
-  }
-}
-
 
 function animatePendingRequestRemoval(publicId) {
     const card = [...document.querySelectorAll('.staff-pending-card')].find(
@@ -1481,7 +1499,7 @@ function getDoctorWorkload(doc) {
     const percentage = capacity > 0
         ? Math.min(100, Math.round((booked / capacity) * 100))
         : 0;
-    
+
     const percentageText = `${percentage}%`;
 
     const status = attendanceStatus(doc);
@@ -1499,8 +1517,8 @@ function getDoctorWorkload(doc) {
             : percentage >= 75
                 ? 'is-high'
                 : ''
-            };
-        }
+    };
+}
 
 
 
@@ -1526,28 +1544,14 @@ function renderDoctorWorkloads(doctors) {
 
     if (!container) return;
 
-    const dayNames = [
-        'Sunday',
-        'Monday',
-        'Tuesday',
-        'Wednesday',
-        'Thursday',
-        'Friday',
-        'Saturday'
-    ];
-
-    const todayName = dayNames[new Date().getDay()];
-
-    const doctorsToday = doctors.filter(doc =>
-        (doc.workingDays || []).includes(todayName)
-    );
+    const doctorsToday = Array.isArray(doctors) ? doctors : [];
 
     if (doctorsToday.length === 0) {
         if (summary) summary.textContent = '';
 
         container.innerHTML = `
             <div class="dashboard-workload-empty">
-                No doctors are on duty today.
+                No doctors are scheduled today.
             </div>
         `;
 
@@ -1586,19 +1590,30 @@ function renderDoctorWorkloads(doctors) {
     container.innerHTML = `
         <div class="dashboard-workload-grid">
             ${workloads.map(({ doc, workload }) => {
-                const name = Utils.escapeHtml(doc.name || 'Unnamed Doctor');
+                const serviceName = typeof doc.service === 'string'
+                    ? doc.service
+                    : doc.service?.name;
+
                 const service = Utils.escapeHtml(
-                    doc.serviceName || doc.specialization || 'General Medical Consultation'
+                    serviceName ||
+                    doc.serviceName ||
+                    doc.specialization ||
+                    'General Medical Consultation'
+                );
+
+                const name = Utils.escapeHtml(
+                    doc.name || 'Unnamed Doctor'
                 );
 
                 const initials = Utils.escapeHtml(
                     getDoctorInitials(doc.name)
                 );
 
-                const safeTitle = Utils.escapeHtml(doc.name || 'Unnamed Doctor');
-                const safeServiceTitle = Utils.escapeHtml(
-                    doc.serviceName || doc.specialization || 'General Medical Consultation'
+                const safeTitle = Utils.escapeHtml(
+                    doc.name || 'Unnamed Doctor'
                 );
+
+                const safeServiceTitle = service;
 
                 return `
                     <article class="dashboard-workload-card">
@@ -1651,6 +1666,7 @@ function renderDoctorWorkloads(doctors) {
                                 <strong class="dashboard-workload-booked">${workload.booked}</strong>
                                 of ${workload.capacity} booked
                             </span>
+
                             <span class="dashboard-workload-percentage">
                                 ${workload.percentageText}
                             </span>
@@ -1663,12 +1679,25 @@ function renderDoctorWorkloads(doctors) {
     `;
 
     // Animate progress bars after the cards have been rendered.
-    requestAnimationFrame(() => {
-        container
-            .querySelectorAll('.dashboard-workload-progress-fill')
-            .forEach(bar => {
-                bar.style.width = bar.dataset.width;
-            });
-    });
-}
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            const bars = entry.target.querySelectorAll(
+                '.dashboard-workload-progress-fill'
+            );
 
+            if (entry.isIntersecting) {
+                bars.forEach(bar => {
+                    bar.style.width = bar.dataset.width;
+                });
+            } else {
+                bars.forEach(bar => {
+                    bar.style.width = '0';
+                });
+            }
+        });
+    }, {
+        threshold: 0.3
+    });
+
+    observer.observe(container);
+}

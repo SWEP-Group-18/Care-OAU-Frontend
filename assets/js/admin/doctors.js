@@ -22,7 +22,6 @@ import { socket } from '../core/socket.js';
 
 let activeDayFilter = 'All';
 let searchQuery = '';
-
 let isDoctorsPageActive = false;
 let doctorsPageSession = 0;
 let doctorsControlsController = null;
