@@ -21,12 +21,35 @@ body {
 
 /* Search field */
 .filter-bar .input-with-icon {
-    max-width: 320px;
+    max-width: 360px;
     width: 100%;
+    border-radius: 999px;
+    outline: none;
+    box-shadow: none;
+}
+
+.filter-bar .input-with-icon:focus,
+.filter-bar .input-with-icon:focus-within {
+    outline: none;
+    box-shadow: none;
 }
 
 #admin-apt-search {
-    border-radius: 8px;
+    border-radius: 999px;
+    outline: none;
+    box-shadow: none;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#admin-apt-search:focus,
+#admin-apt-search:focus-visible {
+    border: 1px solid #0B2459;
+    outline: none;
+    box-shadow: none;
+}
+
+#admin-apt-search:hover {
+    border-color: #94A3B8;
 }
 
 /* Status filter container */
@@ -944,4 +967,17 @@ body {
     pointer-events: none;
     box-shadow: none;
     transform: none;
+}
+
+/* Widen appointment search bar */
+.filter-bar .input-with-icon {
+    width: 380px !important;
+    min-width: 380px !important;
+    max-width: 380px !important;
+    flex: 0 0 380px !important;
+}
+
+.filter-bar .input-with-icon #admin-apt-search {
+    width: 100%;
+    box-sizing: border-box;
 }

@@ -943,3 +943,42 @@
 .management-doctor .management-capacity-labels {
     transform: translateY(-7px);
 }
+
+/* =========================================
+   DOCTOR SEARCH — MATCH APPOINTMENT SEARCH
+========================================= */
+
+.filter-bar > .input-with-icon {
+    width: 380px !important;
+    min-width: 380px !important;
+    max-width: 380px !important;
+    flex: 0 0 380px;
+    border-radius: 999px;
+    outline: none;
+    box-shadow: none;
+}
+
+.filter-bar > .input-with-icon:focus-within {
+    outline: none;
+    box-shadow: none;
+}
+
+#admin-doc-search {
+    width: 100%;
+    border-radius: 999px;
+    outline: none;
+    box-shadow: none;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#admin-doc-search:focus,
+#admin-doc-search:focus-visible {
+    border: 1px solid #0B2459;
+    outline: none;
+    box-shadow: none;
+}
+
+#admin-doc-search:hover {
+    border-color: #94A3B8;
+}
