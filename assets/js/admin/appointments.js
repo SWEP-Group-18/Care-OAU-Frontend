@@ -19,6 +19,7 @@ import { socket } from '../core/socket.js';
 
 let activeFilter = 'all';
 let searchQuery = '';
+let searchDateFilter = '';
 
 let adminAppointments = [];
 let pendingCancellationUpdateIds = new Set();
@@ -30,6 +31,30 @@ let appointmentsSession = 0;
 
 let appointmentSocketHandlers = {};
 
+function initializeAppointmentFiltersFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+
+  const requestedStatus = params.get('status');
+  const requestedDate = params.get('date');
+
+  if (requestedStatus) {
+    const filter = getAppointmentFilterKey(requestedStatus);
+
+    const tabs = document.getElementById('admin-status-tabs');
+
+    const filterExists = tabs && Array.from(
+      tabs.querySelectorAll('.tab-filter-btn')
+    ).some(btn => getAppointmentFilterKey(btn.dataset.filter) === filter);
+
+    if (filterExists) {
+      activeFilter = filter;
+    }
+  }
+
+  if (requestedDate === 'today') {
+    searchDateFilter = new Date().toISOString().split('T')[0];
+  }
+}
 export async function initializeAppointments() {
   if (isAppointmentsActive) return;
 
@@ -40,6 +65,7 @@ export async function initializeAppointments() {
 
   appointmentsAbortController = new AbortController();
 
+  initializeAppointmentFiltersFromUrl();
   initControls();
   initializeSocketListeners();
   loadAppointments();
@@ -958,6 +984,17 @@ function renderAppointments() {
 
   // Apply status and search filters.
   const filtered = appointments.filter(apt => {
+    if (!matchesAppointmentFilter(apt, activeFilter)) return false;
+
+    if (searchDateFilter) {
+      // Replace appointmentDate with your actual appointment date property.
+      const appointmentDate = new Date(apt.appointmentDate)
+        .toISOString()
+        .split('T')[0];
+
+      if (appointmentDate !== searchDateFilter) return false;
+    }
+    
     if (!matchesAppointmentFilter(apt, activeFilter)) {
       return false;
     }
