@@ -981,3 +981,25 @@ body {
     width: 100%;
     box-sizing: border-box;
 }
+
+.appointment-card {
+  transition:
+    height 0.3s ease,
+    margin 0.3s ease,
+    padding 0.3s ease,
+    opacity 0.3s ease,
+    transform 0.3s ease;
+}
+
+.appointment-card-filter-exit {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  border-width: 0 !important;
+  opacity: 0;
+  transform: translateY(-8px);
+  overflow: hidden;
+}

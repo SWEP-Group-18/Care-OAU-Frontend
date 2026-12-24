@@ -30,12 +30,16 @@ let isAppointmentsActive = false;
 let appointmentsSession = 0;
 
 let appointmentSocketHandlers = {};
+let appointmentTransitionTimers = new Map();
 
 function initializeAppointmentFiltersFromUrl() {
   const params = new URLSearchParams(window.location.search);
 
   const requestedStatus = params.get('status');
   const requestedDate = params.get('date');
+
+  activeFilter = 'all';
+  searchDateFilter = '';
 
   if (requestedStatus) {
     const filter = getAppointmentFilterKey(requestedStatus);
@@ -128,12 +132,24 @@ function initControls() {
 
         const filter = getAppointmentFilterKey(btn.dataset.filter);
 
-        if (activeFilter === filter) return;
+        const previousFilter = activeFilter;
+        const previousDateFilter = searchDateFilter;
 
         activeFilter = filter;
 
+        // All means every appointment, regardless of date.
+        if (filter === 'all') {
+          searchDateFilter = '';
+        }
+
+        if (
+          activeFilter === previousFilter &&
+          searchDateFilter === previousDateFilter
+        ) return;
+
         updateActiveFilterTab();
         renderAppointments();
+
       }, {
         signal: appointmentsAbortController.signal
       });
@@ -379,10 +395,7 @@ function updateActiveFilterTab() {
 }
 
 function ensureAppointmentVisibleInActiveFilter(appointment) {
-  if (!matchesAppointmentFilter(appointment, activeFilter)) {
-    activeFilter = 'all';
-    updateActiveFilterTab();
-  }
+  return matchesAppointmentFilter(appointment, activeFilter);
 }
 
 function getStatusClass(status) {
@@ -454,14 +467,86 @@ function getAppointmentById(id) {
   );
 }
 
-function updateAppointmentInState(id, updates) {
+function updateAppointmentInState(id, updates, animateFilterExit = false) {
+  const appointmentId = String(id);
+  const existingAppointment = getAppointmentById(appointmentId);
+
+  if (!existingAppointment) return;
+
+  const updatedAppointment = {
+    ...existingAppointment,
+    ...updates
+  };
+
   adminAppointments = adminAppointments.map(apt =>
-    String(apt.id) === String(id)
-      ? { ...apt, ...updates }
+    String(apt.id) === appointmentId
+      ? updatedAppointment
       : apt
   );
 
-  renderAppointments();
+  // Keep an existing transition running if a socket update and API response
+  // report the same status change.
+  if (appointmentTransitionTimers.has(appointmentId)) return;
+
+  const shouldAnimateExit =
+    animateFilterExit &&
+    matchesAppointmentFilter(existingAppointment, activeFilter) &&
+    !matchesAppointmentFilter(updatedAppointment, activeFilter);
+
+  if (!shouldAnimateExit) {
+    renderAppointments();
+    return;
+  }
+
+  const card = document.querySelector(
+    `.appointment-card[data-appointment-id="${CSS.escape(appointmentId)}"]`
+  );
+
+  if (!card) {
+    renderAppointments();
+    return;
+  }
+
+  const status = getAppointmentStatus(updatedAppointment.status);
+
+  // Update the card's status badge and actions before removing it.
+  const statusElement = card.querySelector('.appointment-status-badge');
+  const actionsElement = card.querySelector('.appointment-card-actions');
+
+  if (statusElement) {
+    statusElement.innerHTML = Utils.getStatusBadge(status);
+  }
+
+  if (actionsElement) {
+    actionsElement.outerHTML = renderAppointmentActions(updatedAppointment, status);
+  }
+
+  card.className = `appointment-card ${getStatusClass(status)}`;
+
+  // Keep the updated status visible before starting the exit animation.
+  const timer = setTimeout(() => {
+    if (!card.isConnected) {
+      appointmentTransitionTimers.delete(appointmentId);
+      renderAppointments();
+      return;
+    }
+
+    // Set the current height so the browser can animate it down to zero.
+    card.style.height = `${card.offsetHeight}px`;
+    card.style.overflow = 'hidden';
+    card.offsetHeight;
+
+    card.classList.add('appointment-card-filter-exit');
+
+    const exitTimer = setTimeout(() => {
+      appointmentTransitionTimers.delete(appointmentId);
+      renderAppointments();
+    }, 300);
+
+    appointmentTransitionTimers.set(appointmentId, exitTimer);
+  }, 1200);
+
+  appointmentTransitionTimers.set(appointmentId, timer);
 }
 
 function renderAppointmentActions(apt, status) {
@@ -622,7 +707,9 @@ function renderAppointmentCard(apt) {
               <span class="appointment-new-badge">New</span>
             ` : ''}
 
-            ${Utils.getStatusBadge(status)}
+            <span class="appointment-status-badge">
+              ${Utils.getStatusBadge(status)}
+            </span>
           </div>
 
           ${renderAppointmentActions(apt, status)}
@@ -790,11 +877,13 @@ function initializeSocketListeners() {
         : existingAppointment.hasUnreadUpdate
     };
 
-    ensureAppointmentVisibleInActiveFilter(updatedAppointment);
+    const shouldAnimateFilterExit =
+      matchesAppointmentFilter(existingAppointment, activeFilter) &&
+      !matchesAppointmentFilter(updatedAppointment, activeFilter);
 
     updateAppointmentInState(appointmentId, {
       ...updatedAppointment
-    });
+    }, shouldAnimateFilterExit);
 
     if (isStudentCancellation) {
       Toast.info('A student has cancelled an appointment.');
@@ -993,10 +1082,6 @@ function renderAppointments() {
         .split('T')[0];
 
       if (appointmentDate !== searchDateFilter) return false;
-    }
-    
-    if (!matchesAppointmentFilter(apt, activeFilter)) {
-      return false;
     }
 
     if (searchQuery) {
@@ -1269,7 +1354,7 @@ window.adminApprove = async (id) => {
     updateAppointmentInState(id, {
       status: 'Approved',
       approvedAt: updatedAppointment.approvedAt
-    });
+    }, true);
 
     Toast.success('Appointment approved. Patient is now eligible for on-site check-in.');
 
@@ -1279,7 +1364,10 @@ window.adminApprove = async (id) => {
     Toast.error('Unable to approve appointment. Please try again.');
   } finally {
     processingAppointmentActions.delete(appointmentId);
-    renderAppointments();
+
+    if (!appointmentTransitionTimers.has(appointmentId)) {
+      renderAppointments();
+    }
   }
 };
 
@@ -1315,7 +1403,7 @@ window.adminReject = (id) => {
         status: 'Rejected',
         rejectionReason: reason,
         rejectedAt: new Date().toISOString()
-      });
+      }, true);
 
       Toast.warning('Appointment rejected.');
 
@@ -1352,7 +1440,7 @@ window.adminCheckIn = async (id) => {
       status: 'Checked In',
       queueNumber: res.queueNumber,
       checkedInAt: new Date().toISOString()
-    });
+    }, true);
 
     Toast.success(`Queue ticket Q-${String(res.queueNumber).padStart(3, '0')} has been issued to ${res.queueItem.patientName}.`);    
     AdminSidebar.render();
@@ -1361,7 +1449,10 @@ window.adminCheckIn = async (id) => {
     Toast.error('Unable to check in patient. Please try again.');
   } finally {
     processingAppointmentActions.delete(appointmentId);
-    renderAppointments();
+
+    if (!appointmentTransitionTimers.has(appointmentId)) {
+      renderAppointments();
+    }
   }
 };
 
