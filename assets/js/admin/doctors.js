@@ -279,8 +279,8 @@ async function loadDoctorsTable() {
       const startTime = formatTime(doc.startTime || '08:00');
       const endTime = formatTime(doc.endTime || '16:00');
 
-      const capacity = Number(doc.dailyCapacity?.total ?? 0);
-      const load = Number(doc.dailyCapacity?.booked ?? 0);
+      const capacity = Math.max(0, Number(doc.dailyCapacity?.total) || 0);
+      const load = Math.max(0, Number(doc.dailyCapacity?.booked) || 0);
       const room = String(doc.room || doc.consultingRoom || 'Consulting Room').trim();
 
       // Attendance status is displayed only.
@@ -292,6 +292,12 @@ async function loadDoctorsTable() {
       const percentage = capacity > 0
         ? Math.min(100, Math.round((load / capacity) * 100))
         : 0;
+
+      const capacityClass = percentage >= 100
+        ? 'is-full'
+        : percentage >= 75
+          ? 'is-high'
+          : '';
 
       const doctorKey = doc.publicId || doc.id;
 
@@ -347,8 +353,6 @@ async function loadDoctorsTable() {
 
           <!-- WORKING DAYS -->
           <div class="management-working-days">
-            <span class="management-field-label">Working days</span>
-
             <div class="working-day-chips">
               ${dayLabels.map(({ label, day }) => `
                 <span
@@ -365,15 +369,16 @@ async function loadDoctorsTable() {
 
           <!-- DAILY CAPACITY -->
           <div class="management-capacity">
-            <span class="management-field-label">Daily capacity</span>
+            <div class="management-capacity-labels">
+              <strong>${load} of ${capacity} patients</strong>
+              <strong class="dashboard-workload-percentage">${percentage}%</strong>
+            </div>
 
-            <strong>${load} / ${capacity} patients</strong>
-
-            <div class="capacity-bar">
-              <div
-                class="capacity-fill ${percentage >= 100 ? 'is-full' : percentage >= 80 ? 'is-high' : ''}"
-                style="width: ${percentage}%"
-              ></div>
+            <div class="dashboard-workload-progress">
+              <span
+                class="dashboard-workload-progress-fill ${capacityClass}"
+                data-width="${percentage}%"
+              ></span>
             </div>
           </div>
 
@@ -448,6 +453,15 @@ async function loadDoctorsTable() {
         </article>
       `;
     }).join('');
+
+    // Animate capacity bars after rendering.
+    requestAnimationFrame(() => {
+      if (!isDoctorsPageActive || pageSession !== doctorsPageSession) return;
+
+      tbody.querySelectorAll('.dashboard-workload-progress-fill').forEach(bar => {
+        bar.style.width = bar.dataset.width;
+      });
+    });
 
     // LEAVE / RESUME ACTION
     tbody.querySelectorAll('[data-next-status]').forEach(button => {

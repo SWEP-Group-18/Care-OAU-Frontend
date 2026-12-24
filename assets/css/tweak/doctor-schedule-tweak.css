@@ -647,3 +647,299 @@
     }
 }
 
+
+
+/* =========================================
+   DOCTOR CAPACITY
+   MATCHES DASHBOARD PHYSICIAN WORKLOADS
+========================================= */
+
+.management-capacity {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+/* Capacity numbers */
+
+.management-capacity-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.management-capacity-labels strong {
+    color: #102A44;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.management-capacity-labels .dashboard-workload-percentage {
+    color: #64748B;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Dashboard progress track */
+
+.management-capacity .dashboard-workload-progress {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: #E2E8F0;
+}
+
+/* Dashboard progress fill */
+
+.management-capacity .dashboard-workload-progress-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: #14B8A6;
+    transition: width 0.6s ease;
+}
+
+/* High workload — 75% and above */
+
+.management-capacity .dashboard-workload-progress-fill.is-high {
+    background: #F59E0B;
+}
+
+/* Full capacity — 100% */
+
+.management-capacity .dashboard-workload-progress-fill.is-full {
+    background: #EF4444;
+}
+
+
+/* =========================================
+   DOCTOR CARD — FINAL ALIGNMENT
+========================================= */
+
+.management-list {
+    gap: 14px;
+    padding: 0;
+    overflow: visible;
+}
+
+.management-doctor {
+    min-height: 111px;
+    height: auto;
+    padding: 14px 24px;
+    box-sizing: border-box;
+    align-items: center;
+    column-gap: 20px;
+}
+
+/* Keep every card's content vertically centred */
+.management-doctor > * {
+    min-width: 0;
+    align-self: center;
+}
+
+/* =========================================
+   SCHEDULE — TWO MATCHING ROWS
+========================================= */
+
+.management-doctor > .management-working-days {
+    display: grid;
+    grid-template-rows: 22px 22px;
+    row-gap: 8px;
+    align-content: center;
+    align-items: center;
+    justify-items: start;
+
+    align-self: center;
+    padding-top: 0;
+}
+
+/* First row: working day chips */
+.management-working-days .working-day-chips {
+    display: flex;
+    align-items: center;
+    height: 22px;
+    gap: 3px;
+}
+
+/* Second row: working hours */
+.management-working-days small {
+    display: flex;
+    align-items: center;
+    height: 22px;
+    margin: 0;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+/* =========================================
+   CAPACITY — SAME TWO-ROW STRUCTURE
+========================================= */
+
+.management-doctor > .management-capacity {
+    display: grid;
+    grid-template-rows: 22px 22px;
+    row-gap: 8px;
+    align-content: center;
+    align-items: center;
+
+    align-self: center;
+    min-width: 0;
+    padding-top: 0;
+}
+
+/* First row: booked count and percentage */
+.management-capacity-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 22px;
+    gap: 8px;
+    min-width: 0;
+}
+
+.management-capacity-labels strong {
+    margin: 0;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+/* Second row: progress bar */
+.management-capacity .dashboard-workload-progress {
+    align-self: center;
+    width: 100%;
+    height: 6px;
+    margin: 0;
+    transform: none;
+    overflow: hidden;
+    border-radius: 999px;
+}
+
+/* =========================================
+   SMALL SCREENS
+========================================= */
+
+@media (max-width: 640px) {
+    .management-doctor {
+        min-height: 0;
+        height: auto;
+        padding: 16px;
+        row-gap: 16px;
+    }
+
+    .management-doctor > .management-working-days,
+    .management-doctor > .management-capacity {
+        width: 100%;
+        min-height: 52px;
+    }
+}
+
+/* =========================================
+   FIX: SCHEDULE ALIGNMENT
+========================================= */
+
+.management-doctor > .management-working-days {
+    display: grid;
+    grid-template-rows: 22px 22px;
+    row-gap: 8px;
+
+    width: 100%;
+    align-self: center;
+    justify-self: stretch;
+
+    justify-items: start;
+    align-items: center;
+    justify-content: start;
+
+    padding-top: 0;
+    text-align: left;
+}
+
+.management-working-days .working-day-chips {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    justify-self: start;
+
+    width: 100%;
+    height: 22px;
+}
+
+.management-working-days small {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    justify-self: start;
+
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    text-align: left;
+    line-height: 1;
+}
+
+/* =========================================
+   FIX: CAPACITY ALIGNMENT
+========================================= */
+
+.management-doctor > .management-capacity {
+    display: grid;
+    grid-template-rows: 22px 22px;
+    row-gap: 8px;
+
+    width: 100%;
+    min-width: 0;
+    align-self: center;
+    justify-self: stretch;
+
+    padding-top: 0;
+}
+
+/* Booking count and percentage */
+.management-capacity-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    width: 100%;
+    min-width: 0;
+    height: 22px;
+    margin: 0;
+    gap: 8px;
+}
+
+.management-capacity-labels strong:first-child {
+    margin-right: auto;
+    text-align: left;
+}
+
+.management-capacity-labels .dashboard-workload-percentage {
+    flex-shrink: 0;
+    margin-left: auto;
+    text-align: right;
+}
+
+/* Progress bar stays level with working hours */
+.management-capacity .dashboard-workload-progress {
+    align-self: center;
+    justify-self: stretch;
+
+    width: 100%;
+    height: 6px;
+    margin: 0;
+    transform: none;
+}
+
+/* =========================================
+   FINAL BOOKING TEXT ALIGNMENT
+========================================= */
+
+.management-doctor .management-capacity-labels {
+    transform: translateY(-7px);
+}
