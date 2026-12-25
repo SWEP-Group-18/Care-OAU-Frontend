@@ -1,0 +1,5 @@
+/* Keep dashboard date in sentence case */
+#dashboard-date-eyebrow {
+  text-transform: none !important;
+  font-size: 1px;
+}

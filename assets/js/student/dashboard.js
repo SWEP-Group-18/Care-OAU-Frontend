@@ -94,7 +94,13 @@ function renderWelcomeRow(user) {
   const welcomeName = document.getElementById('welcome-student-name');
 
   const now = new Date();
-  const options = { weekday: 'long', day: 'numeric', month: 'long' };
+  const options = {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  };
+  
   const formattedDate = now.toLocaleDateString('en-GB', options);
 
   if (dateEyebrow) {
