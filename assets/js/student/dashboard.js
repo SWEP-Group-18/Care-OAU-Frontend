@@ -1,21 +1,14 @@
-import { Utils } from '../core/utils.js';
-import { availableSlots, localDate } from '../services/availability.js';
-import { AppointmentService } from '../services/appointment-service.js';
+
+import { DashboardService } from '../services/dashboard-service.js';
 import { Navigation } from '../core/navigation.js';
-import { Modal } from '../components/modal.js';
-import { Toast } from '../components/toast.js';
+import { Storage } from '../core/storage.js';
+import { APP_CONFIG } from '../core/config.js';
+import { SyncManager } from '../core/sync-manager.js';
+
 /**
  * OAU Health Care - Student Dashboard Logic (Figma Aligned)
  * Handles welcome banner, availability stats, upcoming appointment card, and queue state.
  */
-
-import { Storage } from '../core/storage.js';
-import { APP_CONFIG } from '../core/config.js';
-import { StudentSidebar } from '../components/student-sidebar.js';
-import { Header } from '../components/header.js';
-import { DoctorService } from '../services/doctor-service.js';
-import { INITIAL_APPOINTMENTS, INITIAL_SERVICES, INITIAL_QUEUE } from '../data/mock-data.js';
-import { SyncManager } from '../core/sync-manager.js';
 
 let dashboardPoller = null;
 
@@ -24,39 +17,18 @@ let dashboardPoller = null;
  */
 export function initializeDashboard() {
   if (!Navigation.requireAuth('student')) return;
-  DoctorService.purgeLegacyDemoDoctors();
-  let user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
+
+  const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
+
   if (!user) {
     if (APP_CONFIG.USE_MOCK_DATA) {
-      user = {
-        id: 'usr_student_01',
-        name: 'Amina Yusuf',
-        matricNo: '21/SCI/1048',
-        email: 'amina@university.edu',
-        phone: '+234 800 000 0000',
-        role: 'student',
-        isVerified: true
-      };
-      Storage.set(APP_CONFIG.STORAGE_KEYS.AUTH_USER, user);
+      window.location.href = '../student/auth.html';
+      return;
     } else {
       window.location.href = '../student/auth.html';
       return;
     }
   }
-
-  // Seed storage only in isolated mock/test mode
-  if (APP_CONFIG.USE_MOCK_DATA) {
-    if (!Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS)) {
-      Storage.set(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, INITIAL_APPOINTMENTS);
-    }
-    if (!Storage.get(APP_CONFIG.STORAGE_KEYS.SERVICES)) {
-      Storage.set(APP_CONFIG.STORAGE_KEYS.SERVICES, INITIAL_SERVICES);
-    }
-    if (!Storage.get(APP_CONFIG.STORAGE_KEYS.QUEUE)) {
-      Storage.set(APP_CONFIG.STORAGE_KEYS.QUEUE, INITIAL_QUEUE);
-    }
-  }
-
 
   // Set greeting & current date eyebrow
   renderWelcomeRow(user);
@@ -100,7 +72,7 @@ function renderWelcomeRow(user) {
     month: 'long',
     year: 'numeric'
   };
-  
+
   const formattedDate = now.toLocaleDateString('en-GB', options);
 
   if (dateEyebrow) {
@@ -119,34 +91,46 @@ function renderWelcomeRow(user) {
 }
 
 async function loadDashboardData() {
-  const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
-  const appointments = await AppointmentService.getStudentAppointments(user?.id);
-  const doctors = Storage.get(APP_CONFIG.STORAGE_KEYS.DOCTORS, []);
-  const queue = Storage.get(APP_CONFIG.STORAGE_KEYS.QUEUE, []);
+  try {
+    const dashboard = await DashboardService.getStudentDashboard();
 
-  // Today's day of week name
-  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const todayName = dayNames[new Date().getDay()];
+    if (!dashboard) return;
 
-  // Filter available doctors
-  const doctorsToday = doctors.filter(
-    (d) => (d.workingDays || []).includes(todayName) && d.isAvailable
-  );
+    const { availability, upcomingAppointment, queue } = dashboard;
+    renderAvailability(availability);
 
-  const statDoctors = document.getElementById('stat-doctors-today');
-  const statSlot = document.getElementById('stat-next-slot');
+    const statDoctors = document.getElementById('stat-doctors-today');
+    const statSlot = document.getElementById('stat-next-slot');
 
-  if (statDoctors) {
-    statDoctors.textContent = doctorsToday.length;
+    if (statDoctors) {
+      statDoctors.textContent = availability?.doctorsOnDuty ?? 0;
+    }
+
+    if (statSlot) {
+      if (availability?.nextAvailableSlot) {
+        const [time, period] = formatTime(availability.nextAvailableSlot).split(' ');
+
+        statSlot.innerHTML = `${time} <small>${period}</small>`;
+      } else {
+        statSlot.textContent = 'No slots';
+      }
+    }
+
+    renderUpcomingAppointment(upcomingAppointment);
+    renderQueueStatus(queue);
+  } catch (error) {
+    console.error('Failed to load student dashboard:', error);
   }
-  if (statSlot) {
-    const services = Storage.get(APP_CONFIG.STORAGE_KEYS.SERVICES, []);
-    const slot = services.flatMap(s => availableSlots(s.id, null, localDate()))[0];
-    statSlot.textContent = slot?.time || 'No slots';
-  }
+}
 
-  renderUpcomingAppointment(appointments);
-  renderQueueStatus(queue, appointments);
+function formatTime(time) {
+  if (!time) return 'Time not assigned';
+
+  const [hours, minutes] = time.split(':').map(Number);
+  const period = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+
+  return `${String(hour12).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${period}`;
 }
 
 /**
@@ -154,18 +138,9 @@ async function loadDashboardData() {
  * UPCOMING APPOINTMENT CARD
  * =========================================
  */
-function renderUpcomingAppointment(appointments) {
+function renderUpcomingAppointment(activeAppt) {
   const container = document.getElementById('latest-appointment-container');
   if (!container) return;
-
-  // Only display active upcoming appointments
-  const activeAppt = appointments.find(
-    (a) => !['Cancelled', 'Rejected', 'Completed', 'No Show'].includes(a.status)
-  );
-
-  const hasHistory = appointments.some(
-    (a) => ['Cancelled', 'Rejected', 'Completed', 'No Show'].includes(a.status)
-  );
 
   if (!activeAppt) {
     container.innerHTML = `
@@ -182,7 +157,6 @@ function renderUpcomingAppointment(appointments) {
         <p>You have no active appointments scheduled at the moment.</p>
         <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px;">
           <a href="book-appointment.html" class="button button-primary">Book Appointment</a>
-          ${hasHistory ? '<a href="my-appointments.html?tab=history" class="button button-secondary">View History</a>' : ''}
         </div>
       </div>
     `;
@@ -194,8 +168,13 @@ function renderUpcomingAppointment(appointments) {
   let dayNum = '15';
   let dayName = 'Thursday';
 
-  if (activeAppt.appointmentDate) {
-    const d = new Date(activeAppt.appointmentDate.includes('T') ? activeAppt.appointmentDate : activeAppt.appointmentDate + 'T12:00:00');
+  if (activeAppt.date) {
+    const d = new Date(
+      activeAppt.date.includes('T')
+        ? activeAppt.date
+        : activeAppt.date + 'T12:00:00'
+    );
+
     if (!isNaN(d.getTime())) {
       month = d.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
       dayNum = d.getDate();
@@ -205,19 +184,26 @@ function renderUpcomingAppointment(appointments) {
 
   // Status badge logic
   let badgeTone = 'badge-warning';
-  let statusText = 'Pending Approval';
+  let statusText = 'Pending';
   let statusClass = 'pending';
 
-  if (activeAppt.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED) {
+  if (activeAppt.status === 'approved') {
     badgeTone = 'badge-success';
     statusText = 'Approved';
     statusClass = 'approved';
-  } else if (activeAppt.status === APP_CONFIG.APPOINTMENT_STATUS.CHECKED_IN) {
+  } else if (activeAppt.status === 'checked_in') {
     badgeTone = 'badge-info';
     statusText = 'Checked In';
     statusClass = 'checked_in';
+  } else if (activeAppt.status === 'in_consultation') {
+    badgeTone = 'badge-info';
+    statusText = 'In Consultation';
+    statusClass = 'checked_in';
   }
-  
+
+  // Format appointment time
+  const startTime = formatTime(activeAppt.startTime);
+
   container.innerHTML = `
     <article class="appointment-card">
       <div class="appointment-date">
@@ -228,10 +214,10 @@ function renderUpcomingAppointment(appointments) {
       <div class="appointment-main">
         <div class="card-title-row">
           <div>
-            <h3>${activeAppt.serviceName || 'General Consultation'}</h3>
-            <p>${activeAppt.doctorName || 'Dr. Nneka Okafor'}</p>
+            <h3>${activeAppt.service?.name || 'General Consultation'}</h3>
+            <p>${activeAppt.doctor?.name || 'Doctor not assigned'}</p>
           </div>
-            <span class="badge ${badgeTone} appointment-status-${statusClass}"> 
+          <span class="badge ${badgeTone} appointment-status-${statusClass}">
             <span class="badge-dot"></span>
             ${statusText}
           </span>
@@ -242,23 +228,25 @@ function renderUpcomingAppointment(appointments) {
               <circle cx="12" cy="12" r="10"></circle>
               <polyline points="12 6 12 12 16 14"></polyline>
             </svg>
-            ${activeAppt.timeSlot || '10:30 AM'}
+            ${startTime}
           </span>
           <span>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
               <circle cx="12" cy="10" r="2.5"></circle>
             </svg>
-            Care-OAU Clinic
+            ${activeAppt.location || 'Location not assigned'}
           </span>
         </div>
         <div class="appointment-actions">
-          <span>Ref: ${activeAppt.referenceNo || activeAppt.id}</span>
+          <span>Ref: ${activeAppt.publicId}</span>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-            <a href="my-appointments.html?appointmentId=${encodeURIComponent(activeAppt.id)}" class="button button-secondary">
+            <a href="my-appointments.html?appointmentId=${encodeURIComponent(activeAppt.publicId)}" class="button button-secondary">
               View appointment
             </a>
-            ${hasHistory ? '<a href="my-appointments.html?tab=history" class="button button-ghost">View History</a>' : ''}
+            <a href="my-appointments.html?tab=history" class="btn btn-ghost">
+              View History
+            </a>
           </div>
         </div>
       </div>
@@ -266,19 +254,12 @@ function renderUpcomingAppointment(appointments) {
   `;
 }
 
-function renderQueueStatus(queue, appointments) {
+function renderQueueStatus(queue) {
   const container = document.getElementById('queue-status-container');
   if (!container) return;
 
   // Check if student has checked in
-  const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
-  const userMatric = user ? user.matricNo : '21/SCI/1048';
-
-  const checkedInEntry = queue.find(
-    (q) =>
-      (q.patientId === userMatric || q.matricNo === userMatric) &&
-      ['Waiting', 'Called', 'In Progress', 'In Consultation'].includes(q.status)
-  );
+  const checkedInEntry = queue;
 
   if (!checkedInEntry) {
     container.innerHTML = `
@@ -302,26 +283,29 @@ function renderQueueStatus(queue, appointments) {
     return;
   }
 
-  // Get doctor from queue entry or its linked appointment
-  const linkedAppointment = appointments.find(
-    (appointment) => appointment.id === checkedInEntry.appointmentId
-  );
-
-  const doctorName =
-    checkedInEntry.doctorName ||
-    linkedAppointment?.doctorName ||
-    'Not assigned';
+  // Get doctor from queue entry
+  const doctorName = checkedInEntry.doctor?.name || 'Not assigned';
 
   // Queue status badge
   const status = checkedInEntry.status;
   let statusClass = 'waiting';
-  let statusText = status;
+  let statusText = 'Waiting';
 
-  if (status === 'Called') {
+  if (status === 'called') {
     statusClass = 'called';
-  } else if (status === 'In Progress' || status === 'In Consultation') {
+    statusText = 'Called';
+  } else if (status === 'in_progress') {
     statusClass = 'in-progress';
-    statusText = 'In Consultation';
+    statusText = 'In Progress';
+  } else if (status === 'completed') {
+    statusClass = 'completed';
+    statusText = 'Completed';
+  } else if (status === 'no_show') {
+    statusClass = 'no-show';
+    statusText = 'No Show';
+  } else if (status === 'cancelled') {
+    statusClass = 'cancelled';
+    statusText = 'Cancelled';
   }
 
   container.innerHTML = `
@@ -334,7 +318,10 @@ function renderQueueStatus(queue, appointments) {
       </div>
 
       <div class="queue-card-number">
-        <span>${checkedInEntry.queueNumber || checkedInEntry.ticketNo || '—'}</span>
+        <span>${checkedInEntry.queueNumber != null
+                ? `Q-${String(checkedInEntry.queueNumber).padStart(3, '0')}`
+                : '—'}
+        </span>
       </div>
 
       <div class="queue-card-details">
@@ -345,7 +332,7 @@ function renderQueueStatus(queue, appointments) {
               <circle cx="12" cy="10" r="3"/>
             </svg>
           </div>
-          <strong>${checkedInEntry.room || 'Not assigned'}</strong>
+          <strong>${checkedInEntry.assignedClinic?.consultingRoom || 'Not assigned'}</strong>
         </div>
 
         <div class="queue-card-detail">
@@ -368,4 +355,44 @@ function renderQueueStatus(queue, appointments) {
       </a>
     </div>
   `;
+}
+
+/**
+ * Update consultation availability banner.
+ */
+function renderAvailability(availability) {
+  const consultationsOpen = availability?.consultationsOpen === true;
+
+  const bookingKicker = document.querySelector('.booking-kicker');
+  const consultationText = document.querySelector('.open-row > div > span');
+  const statusBadge = document.querySelector('.open-row .badge');
+
+  if (bookingKicker) {
+    const textNode = [...bookingKicker.childNodes]
+      .find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+
+    if (textNode) {
+      textNode.textContent = consultationsOpen
+        ? 'Appointments available today'
+        : 'Regular consultations are closed today';
+    }
+  }
+
+  if (consultationText) {
+    consultationText.textContent = consultationsOpen
+      ? `Consultations until ${formatTime(availability.consultationHours?.endTime)}`
+      : 'Emergency services available 24/7';
+  }
+
+  if (statusBadge) {
+    statusBadge.classList.toggle('badge-success', consultationsOpen);
+    statusBadge.classList.toggle('badge-danger', !consultationsOpen);
+
+    const badgeText = [...statusBadge.childNodes]
+      .find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+
+    if (badgeText) {
+      badgeText.textContent = consultationsOpen ? 'Open' : 'Closed';
+    }
+  }
 }

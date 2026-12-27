@@ -1,7 +1,7 @@
+
 /**
- * Care-OAU - Admin Dashboard API Service
- * Handles dashboard overview, active patient, pending appointments
- * and doctor workloads.
+ * Care-OAU - Dashboard API Service
+ * Handles admin and student dashboard data.
  */
 
 import { Api } from './api-client.js';
@@ -14,6 +14,16 @@ export const DashboardService = {
      */
     async getAdminDashboard() {
         const res = await Api.get('/admin/dashboard');
+
+        return res?.data?.dashboard || res?.data;
+    },
+
+    /**
+     * Fetches student dashboard data from the backend.
+     * Calls GET /student/dashboard.
+     */
+    async getStudentDashboard() {
+        const res = await Api.get('/dashboard');
 
         return res?.data?.dashboard || res?.data;
     }
