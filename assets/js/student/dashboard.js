@@ -4,57 +4,65 @@ import { Navigation } from '../core/navigation.js';
 import { Storage } from '../core/storage.js';
 import { APP_CONFIG } from '../core/config.js';
 import { SyncManager } from '../core/sync-manager.js';
+import { socket } from '../core/socket.js';
 
 /**
  * OAU Health Care - Student Dashboard Logic (Figma Aligned)
  * Handles welcome banner, availability stats, upcoming appointment card, and queue state.
  */
 
-let dashboardPoller = null;
+let dashboardRefreshPromise = null;
+let dashboardRefreshRequested = false;
+let isDashboardActive = false;
 
 /**
  * Initialize student dashboard.
  */
 export function initializeDashboard() {
   if (!Navigation.requireAuth('student')) return;
+  if (isDashboardActive) return;
 
   const user = Storage.get(APP_CONFIG.STORAGE_KEYS.AUTH_USER);
 
   if (!user) {
-    if (APP_CONFIG.USE_MOCK_DATA) {
-      window.location.href = '../student/auth.html';
-      return;
-    } else {
-      window.location.href = '../student/auth.html';
-      return;
-    }
+    window.location.href = '../student/auth.html';
+    return;
   }
+
+  isDashboardActive = true;
 
   // Set greeting & current date eyebrow
   renderWelcomeRow(user);
 
-  // Load appointment and queue state
+  // Listen for backend dashboard updates.
+  socket.off('dashboard:updated', handleDashboardChange);
+  socket.on('dashboard:updated', handleDashboardChange);
+
+  // Refresh dashboard data after reconnecting.
+  socket.off('connect', handleDashboardChange);
+  socket.on('connect', handleDashboardChange);
+
+  // Initial dashboard fetch
   loadDashboardData();
-
-  dashboardPoller = SyncManager.createPoller({
-    name: 'student-dashboard-sync',
-    interval: 10000,
-    fetchFn: () => loadDashboardData(),
-    immediate: false
-  });
-  dashboardPoller.start();
-
-  window.addEventListener('storage', handleDashboardStorage);
 }
 
 /**
  * Clean up dashboard resources before leaving the page.
  */
 export function destroyDashboard() {
-  dashboardPoller?.stop();
-  dashboardPoller = null;
+  isDashboardActive = false;
 
-  window.removeEventListener('storage', handleDashboardStorage);
+  dashboardRefreshRequested = false;
+
+  // Remove dashboard socket listeners.
+  socket.off('dashboard:updated', handleDashboardChange);
+  socket.off('connect', handleDashboardChange);
+}
+
+function handleDashboardChange() {
+  if (!isDashboardActive) return;
+
+  loadDashboardData();
 }
 
 function handleDashboardStorage(event) {
@@ -91,35 +99,65 @@ function renderWelcomeRow(user) {
 }
 
 async function loadDashboardData() {
-  try {
-    const dashboard = await DashboardService.getStudentDashboard();
+  if (!isDashboardActive) return;
 
-    if (!dashboard) return;
+  dashboardRefreshRequested = true;
 
-    const { availability, upcomingAppointment, queue } = dashboard;
-    renderAvailability(availability);
+  if (dashboardRefreshPromise) {
+    return dashboardRefreshPromise;
+  }
 
-    const statDoctors = document.getElementById('stat-doctors-today');
-    const statSlot = document.getElementById('stat-next-slot');
+  dashboardRefreshPromise = (async () => {
+    while (dashboardRefreshRequested && isDashboardActive) {
+      dashboardRefreshRequested = false;
 
-    if (statDoctors) {
-      statDoctors.textContent = availability?.doctorsOnDuty ?? 0;
-    }
+      try {
+        const dashboard = await DashboardService.getStudentDashboard();
 
-    if (statSlot) {
-      if (availability?.nextAvailableSlot) {
-        const [time, period] = formatTime(availability.nextAvailableSlot).split(' ');
+        if (!isDashboardActive) return;
+        if (!dashboard) continue;
 
-        statSlot.innerHTML = `${time} <small>${period}</small>`;
-      } else {
-        statSlot.textContent = 'No slots';
+        const { availability, upcomingAppointment, queue } = dashboard;
+
+        renderAvailability(availability);
+
+        const statDoctors = document.getElementById('stat-doctors-today');
+        const statSlot = document.getElementById('stat-next-slot');
+
+        if (statDoctors) {
+          statDoctors.textContent = availability?.doctorsOnDuty ?? 0;
+        }
+
+        if (statSlot) {
+          if (availability?.nextAvailableSlot) {
+            const [time, period] = formatTime(
+              availability.nextAvailableSlot
+            ).split(' ');
+
+            statSlot.innerHTML = `${time} <small>${period}</small>`;
+          } else {
+            statSlot.textContent = 'No slots';
+          }
+        }
+
+        renderUpcomingAppointment(upcomingAppointment);
+        renderQueueStatus(queue);
+
+      } catch (error) {
+        if (!isDashboardActive) return;
+
+        console.error(
+          'Failed to load student dashboard:',
+          error
+        );
       }
     }
+  })();
 
-    renderUpcomingAppointment(upcomingAppointment);
-    renderQueueStatus(queue);
-  } catch (error) {
-    console.error('Failed to load student dashboard:', error);
+  try {
+    await dashboardRefreshPromise;
+  } finally {
+    dashboardRefreshPromise = null;
   }
 }
 
