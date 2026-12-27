@@ -149,11 +149,16 @@ async function loadDashboardData() {
   renderQueueStatus(queue, appointments);
 }
 
+/**
+ * =========================================
+ * UPCOMING APPOINTMENT CARD
+ * =========================================
+ */
 function renderUpcomingAppointment(appointments) {
   const container = document.getElementById('latest-appointment-container');
   if (!container) return;
 
-  // Only display active upcoming appointments; history is accessed via the "View History" button
+  // Only display active upcoming appointments
   const activeAppt = appointments.find(
     (a) => !['Cancelled', 'Rejected', 'Completed', 'No Show'].includes(a.status)
   );
@@ -200,19 +205,19 @@ function renderUpcomingAppointment(appointments) {
 
   // Status badge logic
   let badgeTone = 'badge-warning';
-  let statusText = activeAppt.status || 'Pending Approval';
+  let statusText = 'Pending Approval';
+  let statusClass = 'pending';
 
   if (activeAppt.status === APP_CONFIG.APPOINTMENT_STATUS.APPROVED) {
     badgeTone = 'badge-success';
     statusText = 'Approved';
-  } else if (activeAppt.status === APP_CONFIG.APPOINTMENT_STATUS.REJECTED) {
-    badgeTone = 'badge-danger';
-    statusText = 'Rejected';
+    statusClass = 'approved';
   } else if (activeAppt.status === APP_CONFIG.APPOINTMENT_STATUS.CHECKED_IN) {
     badgeTone = 'badge-info';
     statusText = 'Checked In';
+    statusClass = 'checked_in';
   }
-
+  
   container.innerHTML = `
     <article class="appointment-card">
       <div class="appointment-date">
@@ -226,7 +231,7 @@ function renderUpcomingAppointment(appointments) {
             <h3>${activeAppt.serviceName || 'General Consultation'}</h3>
             <p>${activeAppt.doctorName || 'Dr. Nneka Okafor'}</p>
           </div>
-          <span class="badge ${badgeTone}">
+            <span class="badge ${badgeTone} appointment-status-${statusClass}"> 
             <span class="badge-dot"></span>
             ${statusText}
           </span>
@@ -240,9 +245,9 @@ function renderUpcomingAppointment(appointments) {
             ${activeAppt.timeSlot || '10:30 AM'}
           </span>
           <span>
-            <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-              <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
+              <circle cx="12" cy="10" r="2.5"></circle>
             </svg>
             Care-OAU Clinic
           </span>
@@ -250,7 +255,7 @@ function renderUpcomingAppointment(appointments) {
         <div class="appointment-actions">
           <span>Ref: ${activeAppt.referenceNo || activeAppt.id}</span>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-            <a href="my-appointments.html" class="button button-secondary">
+            <a href="my-appointments.html?appointmentId=${encodeURIComponent(activeAppt.id)}" class="button button-secondary">
               View appointment
             </a>
             ${hasHistory ? '<a href="my-appointments.html?tab=history" class="button button-ghost">View History</a>' : ''}
@@ -270,7 +275,9 @@ function renderQueueStatus(queue, appointments) {
   const userMatric = user ? user.matricNo : '21/SCI/1048';
 
   const checkedInEntry = queue.find(
-    (q) => (q.patientId === userMatric || q.matricNo === userMatric) && ['Waiting', 'Called', 'In Progress'].includes(q.status)
+    (q) =>
+      (q.patientId === userMatric || q.matricNo === userMatric) &&
+      ['Waiting', 'Called', 'In Progress', 'In Consultation'].includes(q.status)
   );
 
   if (!checkedInEntry) {
@@ -295,32 +302,69 @@ function renderQueueStatus(queue, appointments) {
     return;
   }
 
-  // If student is checked in
-  let statusBadge = '<span class="badge badge-warning"><span class="badge-dot"></span>Waiting</span>';
-  if (checkedInEntry.status === 'Called') {
-    statusBadge = '<span class="badge badge-info"><span class="badge-dot"></span>Called</span>';
-  } else if (checkedInEntry.status === 'In Progress') {
-    statusBadge = '<span class="badge badge-info"><span class="badge-dot"></span>In Progress</span>';
-  } else if (checkedInEntry.status === 'completed') {
-    statusBadge = '<span class="badge badge-success"><span class="badge-dot"></span>Completed</span>';
+  // Get doctor from queue entry or its linked appointment
+  const linkedAppointment = appointments.find(
+    (appointment) => appointment.id === checkedInEntry.appointmentId
+  );
+
+  const doctorName =
+    checkedInEntry.doctorName ||
+    linkedAppointment?.doctorName ||
+    'Not assigned';
+
+  // Queue status badge
+  const status = checkedInEntry.status;
+  let statusClass = 'waiting';
+  let statusText = status;
+
+  if (status === 'Called') {
+    statusClass = 'called';
+  } else if (status === 'In Progress' || status === 'In Consultation') {
+    statusClass = 'in-progress';
+    statusText = 'In Consultation';
   }
 
   container.innerHTML = `
-    <div class="queue-mini">
-      <div>
-        <span>Your queue number</span>
-        <strong>${checkedInEntry.ticketNo || checkedInEntry.queueNumber || 'Q-021'}</strong>
+    <div class="queue-card">
+      <div class="queue-card-top">
+        <span class="queue-card-status ${statusClass}">
+          <span class="queue-card-status-dot"></span>
+          ${statusText}
+        </span>
       </div>
-      <div>
-        <span>Current status</span>
-        ${statusBadge}
+
+      <div class="queue-card-number">
+        <span>${checkedInEntry.queueNumber || checkedInEntry.ticketNo || '—'}</span>
       </div>
-      <div>
-        <span>Estimated wait</span>
-        <strong>${checkedInEntry.estimatedWait || '~15 mins'}</strong>
+
+      <div class="queue-card-details">
+        <div class="queue-card-detail">
+          <div class="queue-card-icon location">
+            <svg viewBox="0 0 24 24" role="img" aria-label="Location">
+              <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/>
+              <circle cx="12" cy="10" r="3"/>
+            </svg>
+          </div>
+          <strong>${checkedInEntry.room || 'Not assigned'}</strong>
+        </div>
+
+        <div class="queue-card-detail">
+          <div class="queue-card-icon doctor">
+            <svg viewBox="0 0 24 24" role="img" aria-label="Doctor">
+              <path d="M11 2v2M5 2v2M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1M8 15a6 6 0 0 0 12 0v-3"/>
+              <circle cx="20" cy="10" r="2"/>
+            </svg>
+          </div>
+          <strong>${doctorName}</strong>
+        </div>
       </div>
-      <a href="queue-tracking.html" class="button button-primary full" style="margin-top: 4px;">
+
+      <a href="queue-tracking.html" class="queue-card-track">
         Track Live Queue Position
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M5 12h14"></path>
+          <path d="m12 5 7 7-7 7"></path>
+        </svg>
       </a>
     </div>
   `;

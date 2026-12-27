@@ -368,7 +368,7 @@ async function loadQueueTracker() {
       <section class="queue-status-card ${isFirstRender ? 'is-first-render' : ''}" aria-live="polite">
 
         <div class="queue-card-header">
-          <h3>Your queue status</h3>
+          <h3>Queue status</h3>
           <span class="queue-live-pill ${endedClass}">
             <span class="queue-live-dot"></span>
               ${isQueueEnded ? 'Ended' : 'Live'}

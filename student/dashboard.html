@@ -173,12 +173,17 @@
           <h1 id="welcome-student-name">Good morning, Amina.</h1>
         </div>
         <div class="urgent-note">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
-          <span>For severe trauma, chest pain, difficulty breathing, or immediate emergencies, go straight to the Health Centre Emergency Unit or call the campus ambulance.</span>
+          <span class="urgent-note-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4m0 4h.01"/>
+            </svg>
+          </span>
+
+          <span class="urgent-note-text">
+            For severe trauma, chest pain, difficulty breathing, or immediate emergencies,
+            go straight to the<strong> Health Centre Emergency Unit</strong> or
+            <strong>call the campus ambulance.</strong>
+          </span>
         </div>
       </div>
 
@@ -205,13 +210,20 @@
         </div>
 
         <div class="availability-panel">
-          <div class="open-row">
-            <span class="badge badge-success">
-              <span class="badge-dot"></span>
-              OAU Health Care open
-            </span>
-            <span>Until 5:00 PM</span>
+
+        <div class="open-row">
+          <div>
+            <strong>OAU Health Care</strong>
+            <br>
+            <span>Consultations until 4:00 PM</span>
           </div>
+
+          <span class="badge badge-success">
+            <span class="badge-dot"></span>
+            Open
+          </span>
+        </div>
+
           <div class="availability-stat">
             <strong id="stat-doctors-today">3</strong>
             <span>Doctors on duty</span>
@@ -236,7 +248,6 @@
         <section>
           <div class="section-heading">
             <h2>Upcoming appointment</h2>
-            <a href="my-appointments.html?tab=history" class="text-link">View history</a>
           </div>
           <div id="latest-appointment-container">
             <!-- Populated dynamically by dashboard.js -->
