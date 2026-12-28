@@ -175,71 +175,72 @@
       </div>
 
       <div class="service-admin-grid" id="services-tbody"></div>
+      
+      <!-- ADD / EDIT SERVICE MODAL DIALOG -->
+      <div class="modal-backdrop" id="service-form-modal">
+        <div class="modal" role="dialog" aria-modal="true" style="max-width: 640px;">
+          <div class="modal-header">
+            <h3 class="modal-title" id="service-modal-title">Configure Clinical Service</h3>
+            <button class="modal-close" data-modal-close>&times;</button>
+          </div>
+          <div class="modal-body">
+            <form id="form-service" novalidate>
+              <input type="hidden" id="service-id">
+    
+              <div class="form-group">
+                <label for="service-name" class="form-label">Service Title <span class="required">*</span></label>
+                <input type="text" id="service-name" class="form-control" placeholder="e.g. Dental Care & Surgery" required>
+                <div class="form-error"></div>
+              </div>
+    
+              <div class="form-group">
+                <label for="service-description" class="form-label">Scope Description <span class="required">*</span></label>
+                <textarea id="service-description" class="form-control" rows="2" placeholder="Summary of clinical procedures and patient eligibility..." required></textarea>
+                <div class="form-error"></div>
+              </div>
+    
+              <!-- MONDAY-SUNDAY MULTI-SELECT DROPDOWN GROUP -->
+              <div class="form-group">
+                <label class="form-label">Operating Days (Monday – Sunday) <span class="required">*</span></label>
+                <div id="service-day-selector-container"></div>
+                <div id="service-days-error" class="form-error"></div>
+              </div>
+    
+              <div class="grid grid-cols-3 gap-3">
+                <div class="form-group">
+                  <label for="service-start-time" class="form-label">Start Time <span class="required">*</span></label>
+                  <input type="time" id="service-start-time" class="form-control" value="08:00" required>
+                </div>
+    
+                <div class="form-group">
+                  <label for="service-end-time" class="form-label">End Time <span class="required">*</span></label>
+                  <input type="time" id="service-end-time" class="form-control" value="18:00" required>
+                </div>
+    
+                <div class="form-group">
+                  <label for="service-capacity" class="form-label">Daily Capacity Limit <span class="required">*</span></label>
+                  <input type="number" id="service-capacity" class="form-control" min="5" max="300" value="50" required>
+                </div>
+              </div>
+    
+              <div class="form-group" style="margin-top: var(--space-2);">
+                <label style="display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); cursor: pointer;">
+                  <input type="checkbox" id="service-referral" style="accent-color: var(--color-teal); width: 16px; height: 16px;">
+                  <strong>Requires Medical Officer Referral</strong> (e.g. Diagnostic Lab or Surgical Consultation)
+                </label>
+              </div>
+    
+              <div class="modal-footer" style="padding-left: 0; padding-right: 0; margin-top: var(--space-4);">
+                <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
+                <button type="submit" class="btn btn-teal" id="btn-save-service">Save Clinical Service</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
 
-  <!-- ADD / EDIT SERVICE MODAL DIALOG -->
-  <div class="modal-backdrop" id="service-form-modal">
-    <div class="modal" role="dialog" aria-modal="true" style="max-width: 640px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="service-modal-title">Configure Clinical Service</h3>
-        <button class="modal-close" data-modal-close>&times;</button>
-      </div>
-      <div class="modal-body">
-        <form id="form-service" novalidate>
-          <input type="hidden" id="service-id">
-
-          <div class="form-group">
-            <label for="service-name" class="form-label">Service Title <span class="required">*</span></label>
-            <input type="text" id="service-name" class="form-control" placeholder="e.g. Dental Care & Surgery" required>
-            <div class="form-error"></div>
-          </div>
-
-          <div class="form-group">
-            <label for="service-description" class="form-label">Scope Description <span class="required">*</span></label>
-            <textarea id="service-description" class="form-control" rows="2" placeholder="Summary of clinical procedures and patient eligibility..." required></textarea>
-            <div class="form-error"></div>
-          </div>
-
-          <!-- MONDAY-SUNDAY MULTI-SELECT DROPDOWN GROUP -->
-          <div class="form-group">
-            <label class="form-label">Operating Days (Monday – Sunday) <span class="required">*</span></label>
-            <div id="service-day-selector-container"></div>
-            <div id="service-days-error" class="form-error"></div>
-          </div>
-
-          <div class="grid grid-cols-3 gap-3">
-            <div class="form-group">
-              <label for="service-start-time" class="form-label">Start Time <span class="required">*</span></label>
-              <input type="time" id="service-start-time" class="form-control" value="08:00" required>
-            </div>
-
-            <div class="form-group">
-              <label for="service-end-time" class="form-label">End Time <span class="required">*</span></label>
-              <input type="time" id="service-end-time" class="form-control" value="18:00" required>
-            </div>
-
-            <div class="form-group">
-              <label for="service-capacity" class="form-label">Daily Capacity Limit <span class="required">*</span></label>
-              <input type="number" id="service-capacity" class="form-control" min="5" max="300" value="50" required>
-            </div>
-          </div>
-
-          <div class="form-group" style="margin-top: var(--space-2);">
-            <label style="display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); cursor: pointer;">
-              <input type="checkbox" id="service-referral" style="accent-color: var(--color-teal); width: 16px; height: 16px;">
-              <strong>Requires Medical Officer Referral</strong> (e.g. Diagnostic Lab or Surgical Consultation)
-            </label>
-          </div>
-
-          <div class="modal-footer" style="padding-left: 0; padding-right: 0; margin-top: var(--space-4);">
-            <button type="button" class="btn btn-ghost" data-modal-close>Cancel</button>
-            <button type="submit" class="btn btn-teal" id="btn-save-service">Save Clinical Service</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
 
   <!-- <script type="module" src="../assets/js/admin/services.js"></script> -->
   <script type="module" src="../assets/js/core/admin-router.js"></script>
