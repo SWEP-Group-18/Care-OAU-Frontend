@@ -32,6 +32,9 @@ let dashboardPendingRequests = [];
 let pendingRequestExitTimer = null;
 let showPendingClearedState = false;
 
+let dashboardWorkloadObserver = null;
+let dashboardWorkloadSignature = null;
+
 
 function handleDashboardChange() {
     if (!isDashboardActive) return;
@@ -129,6 +132,9 @@ export function destroyAdminDashboard() {
     dashboardPendingRequests = [];
     currentPendingRequestIndex = 0;
     pendingRequestActionRunning = false;
+    dashboardWorkloadObserver?.disconnect();
+    dashboardWorkloadObserver = null;
+    dashboardWorkloadSignature = null;
 }
 
 function updateStatCardState(cardId, value, needsAttention = false) {
@@ -864,6 +870,10 @@ function quickViewPendingRequest(publicId) {
         appointment.reason || 'No symptoms or notes provided.'
     );
 
+    const referralCode = decodePendingValue(
+        appointment.referralCode || ''
+    );
+
     Modal.confirm({
         title: 'Appointment Request Details',
         message: `
@@ -874,6 +884,10 @@ function quickViewPendingRequest(publicId) {
                 <p><strong>Assigned Doctor:</strong> ${escape(doctorName)}</p>
                 <p><strong>Time:</strong> ${escape(timeSlot)}</p>
                 <p><strong>Symptoms / Notes:</strong> ${escape(reason)}</p>
+
+                ${referralCode.trim() ? `
+                    <p><strong>Referral Code:</strong> ${escape(referralCode)}</p>
+                ` : ''}
             </div>
         `,
         confirmText: 'Close',
@@ -1031,6 +1045,7 @@ function renderPendingAppointmentCard(apt) {
     : '--';
 
     const reason = decodePendingValue(apt.reason || '');
+    const hasReferral = Boolean(apt.referralCode);
 
     const initials = studentName
         .trim()
@@ -1098,6 +1113,31 @@ function renderPendingAppointmentCard(apt) {
                     <div class="appointment-info-item">
                         <span>Time</span>
                         <strong>${escape(timeSlot)}</strong>
+                    </div>
+
+                    <div class="appointment-referral-column">
+                        ${hasReferral ? `
+                            <span
+                                class="appointment-referral-icon"
+                                title="Referral provided"
+                            >
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    width="18"
+                                    height="18"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                >
+                                    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/>
+                                    <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+                                    <path d="M8 13h8M8 17h5"/>
+                                </svg>
+                            </span>
+                        ` : ''}
                     </div>
 
                 </div>
@@ -1544,6 +1584,24 @@ function renderDoctorWorkloads(doctors) {
 
     const doctorsToday = Array.isArray(doctors) ? doctors : [];
 
+    const workloadSignature = JSON.stringify(
+        doctorsToday.map(doc => ({
+            id: doc.publicId || doc.id || doc.name,
+            booked: doc.dailyCapacity?.booked,
+            total: doc.dailyCapacity?.total,
+            remaining: doc.dailyCapacity?.remaining,
+            status: doc.status,
+            attendanceStatus: doc.attendanceStatus
+        }))
+    );
+
+    // Skip identical workload data to prevent replaying animations.
+    if (workloadSignature === dashboardWorkloadSignature) {
+        return;
+    }
+
+    dashboardWorkloadSignature = workloadSignature;
+
     if (doctorsToday.length === 0) {
         if (summary) summary.textContent = '';
 
@@ -1677,7 +1735,10 @@ function renderDoctorWorkloads(doctors) {
     `;
 
     // Animate progress bars after the cards have been rendered.
-    const observer = new IntersectionObserver((entries) => {
+    // Disconnect the previous observer before creating another one.
+    dashboardWorkloadObserver?.disconnect();
+
+    dashboardWorkloadObserver = new IntersectionObserver((entries) => {
         entries.forEach(entry => {
             const bars = entry.target.querySelectorAll(
                 '.dashboard-workload-progress-fill'
@@ -1697,5 +1758,5 @@ function renderDoctorWorkloads(doctors) {
         threshold: 0.3
     });
 
-    observer.observe(container);
+    dashboardWorkloadObserver.observe(container);
 }

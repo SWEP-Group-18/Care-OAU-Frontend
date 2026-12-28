@@ -1949,3 +1949,87 @@ body[data-theme="dark"] .dashboard-workload-avatar,
         transition: none;
     }
 }
+
+
+/* =========================================
+   STAFF DASHBOARD - REFERRAL ICON
+========================================= */
+
+/* Service, doctor, time and referral icon */
+.staff-pending-requests .staff-pending-card .appointment-card-info {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.3fr)
+        minmax(0, 1fr)
+        minmax(85px, 0.7fr)
+        40px;
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+}
+
+/* Keep the referral column even when no code exists */
+.staff-pending-requests .staff-pending-card .appointment-referral-column {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+}
+
+/* Referral document icon */
+.staff-pending-requests .staff-pending-card .appointment-referral-icon {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    color: #64748B !important;
+}
+
+.staff-pending-requests .staff-pending-card .appointment-referral-icon svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    fill: none !important;
+    stroke: #64748B !important;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Responsive layouts */
+@media (min-width: 901px) and (max-width: 1199px) {
+    .staff-pending-requests .staff-pending-card .appointment-card-info {
+        grid-template-columns:
+            minmax(0, 1.3fr)
+            minmax(0, 1fr)
+            minmax(75px, 0.7fr)
+            36px;
+    }
+}
+
+@media (max-width: 900px) {
+    .staff-pending-requests .staff-pending-card .appointment-card-info {
+        grid-template-columns:
+            minmax(0, 1.3fr)
+            minmax(0, 1fr)
+            minmax(85px, 0.7fr)
+            40px;
+    }
+}
+
+@media (max-width: 560px) {
+    .staff-pending-requests .staff-pending-card .appointment-card-info {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-info-item:first-child {
+        grid-column: 1 / -1;
+    }
+
+    .staff-pending-requests .staff-pending-card .appointment-referral-column {
+        grid-column: 2;
+        justify-self: end;
+    }
+}
