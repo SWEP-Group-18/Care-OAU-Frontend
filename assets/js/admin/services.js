@@ -6,7 +6,7 @@ import { Navigation } from '../core/navigation.js';
  * referral requirements, and capacity controls.
  */
 
-import { MedicalService, normalizeCategory, formatCategoryLabel } from '../services/medical-service.js';
+import { MedicalService } from '../services/medical-service.js';
 import { AdminSidebar } from '../components/admin-sidebar.js';
 import { Header } from '../components/header.js';
 import { Modal } from '../components/modal.js';
@@ -57,7 +57,6 @@ function initControls() {
 
       const serviceId = document.getElementById('service-id').value;
       const nameInput = document.getElementById('service-name');
-      const categorySelect = document.getElementById('service-category');
       const descInput = document.getElementById('service-description');
       const startTimeInput = document.getElementById('service-start-time');
       const endTimeInput = document.getElementById('service-end-time');
@@ -87,7 +86,6 @@ function initControls() {
 
       const serviceData = {
         name: nameInput.value.trim(),
-        category: categorySelect.value,
         description: descInput.value.trim(),
         operatingDays: selectedDays,
         startTime: startTimeInput.value,
@@ -158,35 +156,116 @@ async function loadServicesTable() {
     tbody.innerHTML = services.map(srv => {
       const pid = srv.publicId || srv.id;
       const isOpen = srv.status === 'open' || srv.isActive === true;
-      const categoryName = srv.categoryLabel || formatCategoryLabel(srv.category);
 
-      return `<article>
+      return `<article class="service-card">
         <div class="service-card-head">
-          <span class="service-icon" aria-hidden="true">&#10010;</span>
-          <div style="display: flex; align-items: center; gap: 8px; margin-left: auto;">
-            <span class="badge ${isOpen ? 'badge-success' : 'badge-neutral'}">${isOpen ? 'Open for booking' : 'Temporarily closed'}</span>
-            <button type="button" class="btn-delete-service" title="Delete clinical service" aria-label="Delete ${Utils.escapeHtml(srv.name)}" onclick="deleteMedicalService('${pid}', '${Utils.escapeHtml(srv.name)}')">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                <line x1="10" y1="11" x2="10" y2="17"></line>
-                <line x1="14" y1="11" x2="14" y2="17"></line>
+          <span class="service-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 2v2M5 2v2M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1M8 15a6 6 0 0 0 12 0v-3"/>
+              <circle cx="20" cy="10" r="2"/>
+            </svg>
+          </span>
+  
+          <div class="service-card-header-actions">
+            <span class="service-status-badge ${isOpen ? 'is-open' : 'is-closed'}">
+              ${isOpen ? 'Open' : 'Closed'}
+            </span>
+  
+            <button
+              type="button"
+              class="btn-delete-service"
+              title="Delete clinical service"
+              aria-label="Delete ${Utils.escapeHtml(srv.name)}"
+              onclick="deleteMedicalService('${pid}', '${Utils.escapeHtml(srv.name)}')"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/>
               </svg>
             </button>
           </div>
         </div>
+  
         <h2>${Utils.escapeHtml(srv.name)}</h2>
-        <p style="color: var(--color-teal); font-size: var(--font-size-xs); font-weight: 600; margin-bottom: var(--space-2);">${Utils.escapeHtml(categoryName)}</p>
-        <p>${Utils.escapeHtml(srv.description)}</p>
-        <dl>
-          <div><dt>Operating days</dt><dd>${(srv.operatingDays || []).map(d => d.slice(0,3)).join(', ')}</dd></div>
-          <div><dt>Service hours</dt><dd>${srv.startTime || '08:00'} - ${srv.endTime || '18:00'}</dd></div>
-          <div><dt>Daily capacity</dt><dd>${srv.dailyCapacity} patients</dd></div>
-          <div><dt>Referral</dt><dd>${srv.requiresReferral ? 'Required' : 'Not required'}</dd></div>
+        <p class="service-card-description">${Utils.escapeHtml(srv.description)}</p>  
+        <dl class="service-card-details">
+          <div>
+            <dt>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="17" rx="2"></rect>
+                <path d="M16 2v4M8 2v4M3 10h18"></path>
+              </svg>
+              Operating days
+            </dt>
+            <dd>${(srv.operatingDays || []).map(d => d.slice(0, 3)).join(', ')}</dd>
+          </div>
+  
+          <div>
+            <dt>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M12 7v5l3 2"></path>
+              </svg>
+              Service hours
+            </dt>
+            <dd>${srv.startTime || '08:00'} - ${srv.endTime || '18:00'}</dd>
+          </div>
+  
+          <div>
+            <dt>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                <circle cx="10" cy="7" r="4"></circle>
+                <path d="M20 8v6M23 11h-6"></path>
+              </svg>
+              Daily capacity
+            </dt>
+            <dd>${srv.dailyCapacity} patients</dd>
+          </div>
+  
+          <div>
+            <dt>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z"></path>
+                <path d="m9 12 2 2 4-4"></path>
+              </svg>
+              Referral
+            </dt>
+            <dd>${srv.requiresReferral ? 'Required' : 'Not required'}</dd>
+          </div>
         </dl>
+  
         <div class="service-card-actions">
-          <button class="btn btn-outline-teal" onclick="editMedicalService('${pid}')">Edit service</button>
-          <button class="btn btn-ghost" onclick="toggleServiceActiveStatus('${pid}')">${isOpen ? 'Close bookings' : 'Open bookings'}</button>
+          <button
+            type="button"
+            class="service-icon-button"
+            title="Edit service"
+            aria-label="Edit ${Utils.escapeHtml(srv.name)}"
+            onclick="editMedicalService('${pid}')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9"></path>
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"></path>
+            </svg>
+          </button>
+  
+          <button
+            type="button"
+            class="service-icon-button"
+            title="${isOpen ? 'Close bookings' : 'Open bookings'}"
+            aria-label="${isOpen ? 'Close bookings' : 'Open bookings'} for ${Utils.escapeHtml(srv.name)}"
+            onclick="toggleServiceActiveStatus('${pid}')"
+          >
+            ${isOpen
+              ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>`
+              : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                  <path d="M7 11V7a5 5 0 0 1 9.5-2"></path>
+                </svg>`
+            }
+          </button>
         </div>
       </article>`;
     }).join('');
@@ -209,7 +288,6 @@ function openServiceModal(srv = null) {
   const modalTitle = document.getElementById('service-modal-title');
   const idInput = document.getElementById('service-id');
   const nameInput = document.getElementById('service-name');
-  const categorySelect = document.getElementById('service-category');
   const descInput = document.getElementById('service-description');
   const startTimeInput = document.getElementById('service-start-time');
   const endTimeInput = document.getElementById('service-end-time');
@@ -220,7 +298,6 @@ function openServiceModal(srv = null) {
     modalTitle.textContent = `Edit Service — ${srv.name}`;
     idInput.value = srv.publicId || srv.id || '';
     nameInput.value = srv.name || '';
-    categorySelect.value = normalizeCategory(srv.category);
     descInput.value = srv.description || '';
     startTimeInput.value = srv.startTime || '08:00';
     endTimeInput.value = srv.endTime || '18:00';
@@ -231,7 +308,6 @@ function openServiceModal(srv = null) {
     modalTitle.textContent = 'Add New Clinical Service';
     idInput.value = '';
     nameInput.value = '';
-    categorySelect.value = 'general_medicine';
     descInput.value = '';
     startTimeInput.value = '08:00';
     endTimeInput.value = '18:00';
