@@ -206,13 +206,6 @@
               <div class="service-options" id="service-options-container">
                 <!-- Dynamically populated by book-appointment.js -->
               </div>
-
-              <!-- Referral Code Field (shown only when required) -->
-              <div id="referral-field-container" class="field" style="margin-top: 18px; display: none;">
-                <label class="field-label" for="referral-code">Referral code</label>
-                <input type="text" id="referral-code" placeholder="Enter the code from your doctor">
-                <span class="field-helper">Your referral will be verified by clinical staff before approval.</span>
-              </div>
             </div>
 
             <!-- STEP 2: CHOOSE DOCTOR -->
@@ -344,6 +337,19 @@
                 </div>
               </div>
 
+              <!-- Clinical Referral Code (shown only when required) -->
+              <div id="referral-field-container" class="field" style="margin: 20px 0; display: none;">
+                <label class="field-label" for="referral-code">Clinical referral code</label>
+                <input
+                  type="text"
+                  id="referral-code"
+                  placeholder="Enter your clinical referral code"
+                >
+                <span class="field-helper">
+                  Your referral code will be verified by clinical staff before approval.
+                </span>
+              </div>
+              
               <div class="field" style="margin:20px 0"><label class="field-label" for="booking-reason">Reason for visit (optional)</label><textarea id="booking-reason" rows="3" placeholder="Briefly describe your symptoms or reason for visiting"></textarea></div>
               <label class="agreement">
                 <input type="checkbox" id="booking-agreement">

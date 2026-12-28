@@ -73,6 +73,13 @@ export async function initializeBookingWizard() {
     referralInput.value = bookingFormState.referralCode || referralCode;
   }
 
+  const referralWrap = document.getElementById('referral-field-container');
+
+  if (referralWrap) {
+    referralWrap.style.display =
+      selectedServiceObj?.requiresReferral ? 'flex' : 'none';
+  }
+
   if (agreement) {
     agreement.checked = bookingFormState.agreement;
   }
@@ -452,13 +459,13 @@ async function initServices() {
         referralWrap.style.display = selectedServiceObj.requiresReferral ? 'flex' : 'none';
       }
 
-      if (!selectedServiceObj.requiresReferral) {
-        const referralInput = document.getElementById('referral-code');
-        if (referralInput) referralInput.value = '';
+      // Clear the previous referral code when the service changes.
+      const referralInput = document.getElementById('referral-code');
 
-        referralCode = '';
-      }
+      if (referralInput) referralInput.value = '';
 
+      referralCode = '';
+      bookingFormState.referralCode = '';
       updateSummary();
 
       await initDoctors();
@@ -1130,17 +1137,6 @@ function bindNavigationEvents() {
       if (currentStep === 3 && !selectedTimeStr) { Toast.warning('Choose an available date and time.'); return; }
 
       if (currentStep < 4) {
-        // Validate referral if required
-        if (currentStep === 1 && selectedServiceObj && selectedServiceObj.requiresReferral) {
-          const input = document.getElementById('referral-code');
-          if (!input || !input.value.trim()) {
-            Toast.warning('Please enter a clinical referral code for this service.');
-            if (input) input.focus();
-            return;
-          }
-          referralCode = input.value.trim();
-        }
-
         // When leaving Step 2, use the earliest slot already fetched
         if (currentStep === 2 && isEarliestDoctor) {
           if (!earliestMatchedDoctor || !selectedDateStr || !selectedTimeStr) {
@@ -1296,6 +1292,25 @@ function goToStep(step) {
 }
 
 async function submitAppointmentRequest() {
+
+  // Validate referral code at the final confirmation step.
+  if (selectedServiceObj?.requiresReferral) {
+    const referralInput = document.getElementById('referral-code');
+    const code = referralInput?.value.trim();
+
+    if (!code) {
+      Toast.warning('Please enter a clinical referral code for this service.');
+      referralInput?.focus();
+      return;
+    }
+
+    referralCode = code;
+    bookingFormState.referralCode = code;
+  } else {
+    referralCode = '';
+    bookingFormState.referralCode = '';
+  }
+
 	const agreement = document.getElementById('booking-agreement');
 
 	if (agreement && !agreement.checked) {
@@ -1351,7 +1366,7 @@ async function submitAppointmentRequest() {
 			appointmentDate: selectedDateStr,
 			timeSlot: selectedTimeStr,
 			reason: document.getElementById('booking-reason')?.value.trim() || 'No reason provided',
-			referralCode: document.getElementById('referral-code')?.value.trim()
+      referralCode: selectedServiceObj.requiresReferral ? referralCode : null
 		});
 
 		if (!result.success) {
