@@ -368,7 +368,7 @@ async function loadAppointments() {
           class="appointment-list-card ${hasBeenUpdated ? 'appointment-recently-updated' : ''}"
           data-appointment-id="${Utils.escapeHtml(String(getAppointmentIdentity(apt)))}"
       >
-      <div class="appointment-list-top">
+      <div class="appointment-list-top" style: "position: relative;">
         <div>
             <div class="appointment-status-group">
                 ${Utils.getStatusBadge(apt.status)}
@@ -385,7 +385,45 @@ async function loadAppointments() {
               <p>Booking reference  -  ${Utils.escapeHtml(displayId)}</p>
         </div>
         <div class="large-date"><strong>${date.getDate()}</strong><span>${date.toLocaleDateString('en-GB',{month:'short',year:'numeric'})}<br>${date.toLocaleDateString('en-GB',{weekday:'long'})}</span></div></div>
-        <div class="appointment-info-grid"><div><span>Scheduled time</span><strong>${Utils.escapeHtml(apt.timeSlot || '08:00 AM')}</strong></div><div><span>Doctor</span><strong>${Utils.escapeHtml(apt.doctorName || 'Assigned Physician')}</strong></div><div><span>Location</span><strong>${Utils.escapeHtml(apt.location || 'Care-OAU Health Centre')}</strong></div></div>
+        <div class="appointment-info-grid">
+          <div>
+              <span>Scheduled time</span>
+              <strong>${Utils.escapeHtml(apt.timeSlot || '08:00 AM')}</strong>
+          </div>
+
+          <div>
+              <span>Doctor</span>
+              <strong>${Utils.escapeHtml(apt.doctorName || 'Assigned Physician')}</strong>
+          </div>
+
+          <div>
+              <span>Location</span>
+              <strong>${Utils.escapeHtml(apt.location || 'Care-OAU Health Centre')}</strong>
+          </div>
+
+          ${apt.referralCode ? `
+              <div class="appointment-referral-item">
+                  <span aria-hidden="true">&nbsp;</span>
+                  <span class="appointment-referral-icon" title="Referral provided" aria-label="Referral provided">
+                      <svg
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                      >
+                          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/>
+                      </svg>
+                  </span>
+              </div>
+          ` : ''}
+      </div>
+        
+        
         ${apt.reason?.trim() ? `
           <div
             class="appointment-notes"
@@ -533,6 +571,14 @@ window.viewAppointmentDetails = async (appointmentId) => {
           <span class="text-xs text-muted">Scheduled Date & Slot:</span>
           <div class="text-sm text-navy">${Utils.formatDate(apt.appointmentDate)} at ${apt.timeSlot}</div>
         </div>
+        ${apt.referralCode ? `
+          <div>
+              <span class="text-xs text-muted">Clinical Referral Code:</span>
+              <div class="text-xs text-navy" style="background: #F0F9FF; padding: 8px; border-radius: 6px; margin-top: 4px;">
+                  ${Utils.escapeHtml(apt.referralCode)}
+              </div>
+          </div>
+        ` : ''}
         <div>
           <span class="text-xs text-muted">Patient Reason / Symptoms:</span>
           <div class="text-xs text-secondary" style="background: #F8FAFC; padding: 8px 12px; border-radius: 6px; margin-top: 4px;">
