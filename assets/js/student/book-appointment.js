@@ -860,6 +860,8 @@ function updateSummary() {
 	const doctorEl = document.getElementById('review-doctor');
 	const dateTimeEl = document.getElementById('review-datetime');
 	const locationEl = document.getElementById('review-location');
+  const referralEl = document.getElementById('review-referral-code');
+  const referralRow = document.getElementById('review-referral-row');
 
 	const summaryServiceEl = document.getElementById('summary-service');
 	const summaryDoctorEl = document.getElementById('summary-doctor');
@@ -909,6 +911,24 @@ function updateSummary() {
 	if (summaryLocationEl) {
 		summaryLocationEl.textContent = displayLocation;
 	}
+
+  // Update referral code in Step 4 review
+  const currentReferralCode =
+      document.getElementById('referral-code')?.value.trim() ||
+      bookingFormState.referralCode ||
+      referralCode;
+
+  const requiresReferral = selectedServiceObj?.requiresReferral === true;
+
+  if (referralRow) {
+      referralRow.hidden = !requiresReferral;
+  }
+
+  if (referralEl) {
+      referralEl.textContent = requiresReferral
+          ? (currentReferralCode || 'Not entered')
+          : '—';
+}
 
 	// Hide doctor and date/time editing when earliest availability is selected
 	const doctorEditButton = document.querySelector('[data-goto-step="2"]');
@@ -1377,14 +1397,15 @@ async function submitAppointmentRequest() {
 
 		isBookingSubmitted = true;
 
-		submittedAppointmentDetails = {
-			referenceNo: result.appointment?.referenceNo,
-			serviceName: result.appointment?.serviceName || selectedServiceObj.name,
-			doctorName: result.appointment?.doctorName || docName,
-			date: selectedDateStr,
-			time: selectedTimeStr,
-			location: doctorLocation
-		};
+    submittedAppointmentDetails = {
+        referenceNo: result.appointment?.referenceNo,
+        serviceName: result.appointment?.serviceName || selectedServiceObj.name,
+        doctorName: result.appointment?.doctorName || docName,
+        date: selectedDateStr,
+        time: selectedTimeStr,
+        location: doctorLocation,
+        referralCode: selectedServiceObj.requiresReferral ? referralCode : ''
+    };
 
 		renderBookingConfirmation();
 
@@ -1468,7 +1489,8 @@ function renderBookingConfirmation() {
     doctorName,
     date,
     time,
-    location
+    location,
+    referralCode
   } = submittedAppointmentDetails;
 
   const formattedDate = new Date(date + 'T12:00:00')
@@ -1485,6 +1507,8 @@ function renderBookingConfirmation() {
   const ticketDate = document.getElementById('ticket-date');
   const ticketTime = document.getElementById('ticket-time');
   const ticketLocation = document.getElementById('ticket-location');
+  const ticketReferralRow = document.getElementById('ticket-referral-row');
+  const ticketReferral = document.getElementById('ticket-referral');
 
   if (ticketRef) ticketRef.textContent = referenceNo || '—';
   if (ticketSrv) ticketSrv.textContent = serviceName || '—';
@@ -1492,5 +1516,12 @@ function renderBookingConfirmation() {
   if (ticketDate) ticketDate.textContent = formattedDate;
   if (ticketTime) ticketTime.textContent = time || '—';
   if (ticketLocation) ticketLocation.textContent = location || '—';
+  if (ticketReferralRow) {
+      ticketReferralRow.hidden = !referralCode;
+  }
+
+  if (ticketReferral) {
+      ticketReferral.textContent = referralCode || '—';
+  }
 }
 
