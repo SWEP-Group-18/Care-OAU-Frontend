@@ -85,6 +85,7 @@ export const AppointmentService = {
               serviceName,
               serviceId,
               reason: a.reason || localMatch?.reason || '',
+              referralCode: a.referralCode || localMatch?.referralCode || null,
               location: a.consultingRoom || a.location || localMatch?.location || 'Care-OAU Health Centre',
               consultingRoom: a.consultingRoom || a.location || localMatch?.consultingRoom || 'Care-OAU Health Centre',
               status: resolvedStatus,
@@ -286,7 +287,8 @@ export const AppointmentService = {
           doctorPublicId,
           appointmentDate,
           startTime: formattedStartTime,
-          reason: reason || 'General medical consultation'
+          reason: reason || 'General medical consultation',
+          referralCode: referralCode?.trim() || null
         };
 
         const res = await Api.post('/appointments', payload);
@@ -306,7 +308,7 @@ export const AppointmentService = {
       id: backendAppointment?.publicId || `apt_${Date.now()}`,
       publicId: backendAppointment?.publicId || `apt_${Date.now()}`,
       referenceNo: backendAppointment?.publicId || `CHC-${Date.now().toString().slice(-8)}`,
-      referralCode: referralCode || null,
+      referralCode: backendAppointment?.referralCode || referralCode?.trim() || null,
       studentId: studentId || 'usr_student_01',
       studentName: studentName || 'Oluwaseun Adeleke',
       matricNo: matricNo || 'CSC/2021/045',

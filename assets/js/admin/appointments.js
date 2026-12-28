@@ -196,10 +196,6 @@ function initControls() {
           break;
         }
 
-        case 'refer':
-          await window.adminIssueReferral(id);
-          break;
-
         case 'details':
           await window.adminViewDetails(id);
           break;
@@ -510,11 +506,26 @@ function updateAppointmentInState(id, updates, animateFilterExit = false) {
   const status = getAppointmentStatus(updatedAppointment.status);
 
   // Update the card's status badge and actions before removing it.
-  const statusElement = card.querySelector('.appointment-status-badge');
+  const statusContainer = card.querySelector('.appointment-card-status');
   const actionsElement = card.querySelector('.appointment-card-actions');
 
-  if (statusElement) {
-    statusElement.innerHTML = Utils.getStatusBadge(status);
+  if (statusContainer) {
+    statusContainer.innerHTML = `
+      ${updatedAppointment.queueNumber ? `
+        <span class="appointment-queue-ticket">
+          Q-${String(updatedAppointment.queueNumber).padStart(3, '0')}
+        </span>
+      ` : ''}
+
+      ${updatedAppointment.isNew && !updatedAppointment.hideNewBadge &&
+        !['Checked In', 'Completed', 'Rejected', 'No Show'].includes(status) ? `
+        <span class="appointment-new-badge">New</span>
+      ` : ''}
+
+      <span class="appointment-status-badge">
+        ${Utils.getStatusBadge(status)}
+      </span>
+    `;
   }
 
   if (actionsElement) {
@@ -586,9 +597,6 @@ function renderAppointmentActions(apt, status) {
     `;
   } else if (status === 'Approved') {
     menuActions = `
-      <button type="button" data-action="refer" data-id="${id}">
-        Issue Referral
-      </button>
       <button type="button" data-action="reschedule" data-id="${id}">
         Reschedule
       </button>
@@ -687,8 +695,32 @@ function renderAppointmentCard(apt) {
           </div>
 
           <div class="appointment-info-item">
-            <span>Time</span>
-            <strong>${escape(apt.timeSlot || '--')}</strong>
+              <span>Time</span>
+              <strong>${escape(apt.timeSlot || '--')}</strong>
+          </div>
+
+          <div class="appointment-referral-column">
+              ${apt.referralCode ? `
+                  <span
+                      class="appointment-referral-icon"
+                      title="Referral provided"
+                      aria-label="Referral provided"
+                  >
+                      <svg
+                          viewBox="0 0 24 24"
+                          width="18"
+                          height="18"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"
+                      >
+                          <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v4a2 2 0 0 0 2 2h4M8 13h8M8 17h5"/>
+                      </svg>
+                  </span>
+              ` : ''}
           </div>
 
         </div>
@@ -774,6 +806,7 @@ function initializeSocketListeners() {
 
       queueNumber: null,
       reason: appointment.reason || '',
+      referralCode: appointment.referralCode || null,
 
       status: 'Pending',
 
@@ -1527,68 +1560,6 @@ window.adminReschedule = async (id, currentDate, currentTime) => {
   refresh();
 };
 
-window.adminIssueReferral = (id) => {
-  const apt = getAppointmentById(id);
-  const studentName = apt?.studentName || 'Patient';
-
-  if (!apt) return;
-
-  Modal.confirm({
-    title: `Issue Clinical Referral - ${studentName}`,
-    message: `
-      <div style="display: flex; flex-direction: column; gap: 12px; text-align: left;">
-        <p class="text-xs text-secondary">Refer patient to specialist hospital units or external university teaching hospital (OAUTHC):</p>
-        <div class="form-group">
-          <label class="form-label">Referral Unit / Department:</label>
-          <select id="referral-dept-select" class="form-control">
-            <option value="Diagnostic Laboratory">Diagnostic Laboratory (Blood/Urine/Genotype)</option>
-            <option value="Dental Clinic">Dental Surgery Suite</option>
-            <option value="Optometry & Eye Clinic">Optometry & Eye Clinic</option>
-            <option value="Mental Health & Counselling">Mental Health & Counselling</option>
-            <option value="OAUTHC Teaching Hospital">OAUTHC Teaching Hospital (Tertiary Referral)</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Clinical Justification / Referral Notes:</label>
-          <textarea id="referral-notes" class="form-control" rows="2" placeholder="State reason for referral..."></textarea>
-        </div>
-      </div>
-    `,
-    confirmText: 'Issue Referral Document',
-    confirmClass: 'btn-navy',
-    onConfirm: () => {
-      const dept = document.getElementById('referral-dept-select').value;
-      const notes = document.getElementById('referral-notes').value.trim();
-
-      if (!notes) {
-        Toast.warning('Enter the referral notes.');
-        return false;
-      }
-
-      const referral = {
-        department: dept,
-        notes,
-        issuedAt: new Date().toISOString()
-      };
-
-      const appointments = Storage.get(APP_CONFIG.STORAGE_KEYS.APPOINTMENTS, []);
-
-      Storage.set(
-        APP_CONFIG.STORAGE_KEYS.APPOINTMENTS,
-        appointments.map(a =>
-          String(a.id) === String(id)
-            ? { ...a, referral }
-            : a
-        )
-      );
-
-      updateAppointmentInState(id, { referral });
-
-      Toast.success(`Referral to ${dept} issued for ${studentName}.`);
-    }
-  });
-};
-
 window.adminViewDetails = (id) => {
   const apt = getAppointmentById(id);
 
@@ -1635,6 +1606,15 @@ window.adminViewDetails = (id) => {
             ${Utils.escapeHtml(apt.reason || 'No symptoms provided')}
           </div>
         </div>
+
+        ${apt.referralCode ? `
+          <div>
+            <span class="text-xs text-muted">Clinical Referral Code:</span>
+            <div class="text-xs text-navy" style="background: #F0F9FF; padding: 8px; border-radius: 6px; margin-top: 4px;">
+              ${Utils.escapeHtml(apt.referralCode)}
+            </div>
+          </div>
+        ` : ''}
 
         ${getAppointmentStatus(apt.status) === 'Rejected' && apt.rejectionReason ? `
           <div>
